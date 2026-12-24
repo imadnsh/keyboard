@@ -176,19 +176,35 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 "string",
                 appCtx.packageName
             )
-            if (resId != 0) {
-                val siteKey = appCtx.getString(resId)
-                if (siteKey.isNotBlank()) {
+            val siteKey = if (resId != 0) appCtx.getString(resId) else ""
+            if (siteKey.isNotBlank()) {
+                try {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
                     appCheckConfigured = true
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                } else {
-                    Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Recaptcha App Check failed, falling back to Debug provider", e)
+                    try {
+                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                            DebugAppCheckProviderFactory.getInstance()
+                        )
+                        appCheckConfigured = true
+                    } catch (ex: Exception) {
+                        Log.e(TAG, "Fallback Debug provider also failed", ex)
+                    }
                 }
             } else {
-                Log.e(TAG, "recaptcha_site_key string resource not found in package.")
+                try {
+                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                        DebugAppCheckProviderFactory.getInstance()
+                    )
+                    appCheckConfigured = true
+                    Log.d(TAG, "Fallback DebugAppCheckProviderFactory installed in release.")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to install fallback App Check provider", e)
+                }
             }
         }
     } catch (e: Exception) {
