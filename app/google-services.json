@@ -1,0 +1,23 @@
+{
+  "project_info": {
+    "project_number": "131390391808",
+    "project_id": "gen-lang-client-0030011817",
+    "storage_bucket": "gen-lang-client-0030011817.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:131390391808:android:6279a554da2db6ea32bae5",
+        "android_client_info": {
+          "package_name": "com.aistudio.smartkeyboard.kzmwqp"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMoxkUzkMEdLU54FReHIDXydT1yoN2sYc"
+        }
+      ]
+    }
+  ],
+  "configuration_version": "1"
+}
