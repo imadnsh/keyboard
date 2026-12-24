@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">SmartKey</string>
+    <string name="ime_name">SmartKey Keyboard</string>
+    <string name="subtype_en_gb">English (UK)</string>
+    <string name="subtype_ar">العربية</string>
+    <string name="keyboard_settings_title">SmartKey Settings</string>
+    <string name="playground_title">SmartKey Studio</string>
+    <string name="chat_reader_service_label">SmartKey Auto Pilot Chat Reader</string>
+    <string name="chat_reader_service_description">Opt-in helper that lets SmartKey Auto Pilot read visible messages in the active chat so you can pick which message to reply to and optionally tap Send automatically. Messages are only kept in memory for your reply and are never stored.</string>
+</resources>

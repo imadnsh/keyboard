@@ -1,0 +1,6 @@
+{
+  "name": "SmartKey",
+  "description": "Bilingual English & Arabic keyboard with extensive emojis, full toolbar, AI writing assist, translation, and complete customization settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
