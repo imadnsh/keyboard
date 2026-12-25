@@ -221,6 +221,8 @@ private fun SmartKeyAppRoot(
     val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
     val voiceRms by viewModel.voiceRmsDb.collectAsStateWithLifecycle()
     val apkExtractState by viewModel.apkExtractState.collectAsStateWithLifecycle()
+    val appCheckStatus by viewModel.appCheckStatus.collectAsStateWithLifecycle()
+    val aiTestState by viewModel.aiTestState.collectAsStateWithLifecycle()
     val activeNudge by viewModel.activeNudge.collectAsStateWithLifecycle()
     val secondaryNudge by viewModel.secondaryNudge.collectAsStateWithLifecycle()
 
@@ -646,6 +648,13 @@ private fun SmartKeyAppRoot(
 
             AppScreen.WritingAssistSettings -> WritingAssistSettingsScreen(
                 settings = settings,
+                appCheckStatus = appCheckStatus,
+                aiTestState = aiTestState,
+                onTestAiConnection = viewModel::testAiConnection,
+                onApplyCustomToken = viewModel::applyCustomDebugToken,
+                onSetProviderMode = viewModel::setAppCheckProviderMode,
+                onResetAppCheckBridge = viewModel::resetAppCheckBridgeToDefault,
+                onRefreshAppCheck = viewModel::refreshAppCheckStatus,
                 onUpdateSettings = viewModel::updateSettings,
                 onBack = { viewModel.navigateBack() }
             )

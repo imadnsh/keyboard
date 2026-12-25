@@ -322,7 +322,7 @@ class SmartKeyChatReaderService : AccessibilityService() {
             }
             // Strip trailing timestamp badges like ", 10:42 PM" or ", Read" often appended by Messenger/Telegram
             text = text.replace(
-                Regex("(?:,\\s*|\\s+)(?:\\d{1,2}:\\d{2}(?:\\s?(?:AM|PM|am|pm|ص|م))?|seen|read|delivered|تمت القراءة|مرسلة)$", RegexOption.IGNORE_CASE),
+                Regex("(?:,\\s*(?:\\d{1,2}:\\d{2}(?:\\s?(?:AM|PM|am|pm|ص|م))?|seen|read|delivered|تمت القراءة|مرسلة)|\\s+(?:\\d{1,2}:\\d{2}(?:\\s?(?:AM|PM|am|pm|ص|م))?|تمت القراءة|مرسلة))$", RegexOption.IGNORE_CASE),
                 ""
             ).trim()
         }
@@ -431,6 +431,7 @@ class SmartKeyChatReaderService : AccessibilityService() {
         pkg == "com.android.systemui" ||
             pkg == "android" ||
             pkg.contains("inputmethod") ||
+            pkg.contains("honeyboard") ||
             pkg.contains("launcher")
 
     private fun isMessagingPackage(pkg: String): Boolean =

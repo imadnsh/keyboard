@@ -366,9 +366,13 @@ class KeyboardAiAssistant {
                 primary = primaryCreativeModel,
                 fallback = fallbackCreativeModel
             ) { model ->
-                model.generateContent(
+                val buffer = StringBuilder()
+                model.generateContentStream(
                     "Generate 8 creative, expressive 2-to-3 emoji combo sticker pairs and a short playful caption for the mood or topic: \"$topic\"."
-                ).text.orEmpty()
+                ).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
             }
             val obj = JSONObject(jsonString)
             val arr = obj.getJSONArray("pairs")
@@ -590,9 +594,13 @@ class KeyboardAiAssistant {
             val primary = if (persona == "Helium") fallbackRepliesModel else primaryRepliesModel
             val fallback = if (persona == "Helium") primaryRepliesModel else fallbackRepliesModel
             val jsonString = runWithFallback(primary = primary, fallback = fallback) { model ->
-                model.generateContent(
+                val buffer = StringBuilder()
+                model.generateContentStream(
                     "Generate exactly 3 distinct, natural reply suggestions to the message/content below in the SAME language/dialect (English or Arabic). $toneHint\n$meta$ctxBlock\nTarget message:\n\"$incomingMessage\""
-                ).text.orEmpty()
+                ).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
             }
             val obj = JSONObject(jsonString)
             val arr = obj.getJSONArray("replies")

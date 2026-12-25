@@ -93,9 +93,11 @@ import com.example.data.KeyboardThemeMode
 import com.example.data.OneHandedSide
 import com.example.data.OutputFontStyle
 import com.example.data.SwipeControlMode
+import com.example.firebase.AppCheckBridgeStatus
 import com.example.ui.keyboard.EmojiGlyph
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyboardKeycapFont
+import com.example.viewmodel.AiTestUiState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -927,9 +929,19 @@ fun SwipeFeedbackSettingsScreen(
 @Composable
 fun WritingAssistSettingsScreen(
     settings: KeyboardSettings = KeyboardSettings(),
+    appCheckStatus: AppCheckBridgeStatus = AppCheckBridgeStatus("reCAPTCHA v3 Enterprise", null, null),
+    aiTestState: AiTestUiState = AiTestUiState.Idle,
+    onTestAiConnection: () -> Unit = {},
+    onApplyCustomToken: (String) -> Unit = {},
+    onSetProviderMode: (String) -> Unit = {},
+    onResetAppCheckBridge: () -> Unit = {},
+    onRefreshAppCheck: () -> Unit = {},
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit = {},
     onBack: () -> Unit
 ) {
+    LaunchedEffect(Unit) {
+        onRefreshAppCheck()
+    }
     SettingsSubScaffold("Writing assist", onBack) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
@@ -1062,6 +1074,18 @@ fun WritingAssistSettingsScreen(
             }
 
             item {
+                SectionLabel("جسر التحقق والذكاء الاصطناعي (App Check Verification Bridge)")
+                AiVerificationBridgeCard(
+                    appCheckStatus = appCheckStatus,
+                    aiTestState = aiTestState,
+                    onTestAiConnection = onTestAiConnection,
+                    onApplyCustomToken = onApplyCustomToken,
+                    onSetProviderMode = onSetProviderMode,
+                    onResetAppCheckBridge = onResetAppCheckBridge
+                )
+            }
+
+            item {
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Writing Assist & Auto Pilot", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -1072,6 +1096,211 @@ fun WritingAssistSettingsScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiVerificationBridgeCard(
+    appCheckStatus: AppCheckBridgeStatus,
+    aiTestState: AiTestUiState,
+    onTestAiConnection: () -> Unit,
+    onApplyCustomToken: (String) -> Unit,
+    onSetProviderMode: (String) -> Unit,
+    onResetAppCheckBridge: () -> Unit
+) {
+    val context = LocalContext.current
+    var tokenInput by remember(appCheckStatus.customToken) {
+        mutableStateOf(appCheckStatus.customToken.orEmpty())
+    }
+    val isRecaptchaActive = appCheckStatus.activeMode.contains("reCAPTCHA", ignoreCase = true)
+
+    SettingsGroupCard {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
+                        Text("حالة التحقق (App Check)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = appCheckStatus.activeMode,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Provider mode switcher: reCAPTCHA vs Debug Token Bridge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onSetProviderMode("RECAPTCHA") },
+                    border = BorderStroke(
+                        1.dp,
+                        if (isRecaptchaActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("bridge_mode_recaptcha")
+                ) {
+                    Text(
+                        text = if (isRecaptchaActive) "✓ reCAPTCHA" else "reCAPTCHA",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isRecaptchaActive) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onSetProviderMode("DEBUG") },
+                    border = BorderStroke(
+                        1.dp,
+                        if (!isRecaptchaActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("bridge_mode_debug")
+                ) {
+                    Text(
+                        text = if (!isRecaptchaActive) "✓ Debug Token" else "Debug Token",
+                        fontSize = 11.5.sp,
+                        fontWeight = if (!isRecaptchaActive) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+
+            val token = appCheckStatus.activeToken
+            if (!token.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Active Debug Token", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = token,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("App Check Debug Token", token))
+                                Toast.makeText(context, "تم نسخ التوكن للحافظة ✓", Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "نسخ التوكن", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = tokenInput,
+                onValueChange = { tokenInput = it },
+                label = { Text("Custom Debug Token (اختياري)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bridge_custom_token_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        onApplyCustomToken(tokenInput)
+                        Toast.makeText(context, "تم حفظ وتفعيل التوكن المخصص ✓", Toast.LENGTH_SHORT).show()
+                    },
+                    enabled = tokenInput.isNotBlank(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("bridge_apply_token_button")
+                ) {
+                    Text("تطبيق التوكن", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        tokenInput = ""
+                        onResetAppCheckBridge()
+                        Toast.makeText(context, "تمت إعادة الضبط للوضع الافتراضي", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("bridge_reset_button")
+                ) {
+                    Text("افتراضي", fontSize = 12.sp)
+                }
+            }
+
+            Button(
+                onClick = onTestAiConnection,
+                enabled = aiTestState !is AiTestUiState.Testing,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bridge_test_ai_button")
+            ) {
+                if (aiTestState is AiTestUiState.Testing) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("جاري فحص اتصال الذكاء الاصطناعي...")
+                } else {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("اختبار اتصال الذكاء الاصطناعي", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            when (aiTestState) {
+                is AiTestUiState.Success -> Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF16A34A).copy(alpha = 0.16f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = aiTestState.message,
+                        color = Color(0xFF22C55E),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+                is AiTestUiState.Error -> Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = aiTestState.message,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+                else -> Unit
             }
         }
     }

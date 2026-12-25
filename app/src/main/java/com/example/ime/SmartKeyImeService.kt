@@ -609,6 +609,10 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                 var suggestedRepliesState by remember { mutableStateOf<SuggestedRepliesUiState>(SuggestedRepliesUiState.Idle) }
                 var autoPilotState by remember { mutableStateOf<AutoPilotUiState>(AutoPilotUiState.Idle) }
                 var autoPilotJob by remember { mutableStateOf<Job?>(null) }
+                var assistJob by remember { mutableStateOf<Job?>(null) }
+                var repliesJob by remember { mutableStateOf<Job?>(null) }
+                var translateJob by remember { mutableStateOf<Job?>(null) }
+                var handwritingJob by remember { mutableStateOf<Job?>(null) }
                 var lastAutoPilotSource by remember { mutableStateOf("") }
                 var lastAutoPilotIntent by remember { mutableStateOf("") }
                 var lastAutoPilotIsCrazy by remember { mutableStateOf(false) }
@@ -1017,6 +1021,12 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                     assistReplaceMode = AssistReplaceMode.SELECTION
                                     selected
                                 }
+                                style == com.example.ai.WritingAssistStyle.SUMMARISE &&
+                                    fullEditor.length < 25 &&
+                                    screenDigest.isNotBlank() -> {
+                                    assistReplaceMode = AssistReplaceMode.NONE
+                                    screenDigest
+                                }
                                 fullEditor.isNotBlank() -> {
                                     assistReplaceMode = AssistReplaceMode.FULL_EDITOR
                                     fullEditor
@@ -1035,7 +1045,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                 writingAssistState = AiUiState.Error("اكتب نصاً أو افتح محادثة/صفحة ليقرأها الذكاء الاصطناعي.")
                                 return@SmartKeyKeyboardView
                             }
-                            scope.launch {
+                            assistJob?.cancel()
+                            assistJob = scope.launch {
                                 aiAssistant.streamWritingAssist(
                                     text = target,
                                     style = style,
@@ -1061,7 +1072,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                 userDraft = fullEditor.ifBlank { SmartKeyChatReaderService.editorDraftHint.value }
                             )
                             assistReplaceMode = AssistReplaceMode.NONE
-                            scope.launch {
+                            assistJob?.cancel()
+                            assistJob = scope.launch {
                                 aiAssistant.streamWritingAssist(
                                     text = target,
                                     style = style,
@@ -1087,7 +1099,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             )
                             val appName = SmartKeyChatReaderService.activeAppLabel.value
                             val titleName = SmartKeyChatReaderService.chatTitle.value
-                            scope.launch {
+                            repliesJob?.cancel()
+                            repliesJob = scope.launch {
                                 suggestedRepliesState = SuggestedRepliesUiState.Loading
                                 suggestedRepliesState = aiAssistant.generateSuggestedReplies(
                                     incomingMessage = incoming,
@@ -1099,6 +1112,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             }
                         },
                         onResetWritingAssist = {
+                            assistJob?.cancel()
+                            repliesJob?.cancel()
                             writingAssistState = AiUiState.Idle
                             suggestedRepliesState = SuggestedRepliesUiState.Idle
                         },
@@ -1133,7 +1148,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         },
                         onRunTranslation = { txt, src, dst ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            scope.launch {
+                            translateJob?.cancel()
+                            translateJob = scope.launch {
                                 aiAssistant.streamTranslation(txt, src, dst).collect {
                                     translationState = it
                                 }
@@ -1229,7 +1245,8 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         },
                         onRecognizeHandwriting = { bmp ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            scope.launch {
+                            handwritingJob?.cancel()
+                            handwritingJob = scope.launch {
                                 handwritingState = AiUiState.Loading
                                 handwritingState = aiAssistant.recognizeHandwriting(bmp, settings.handwritingLanguage)
                             }
