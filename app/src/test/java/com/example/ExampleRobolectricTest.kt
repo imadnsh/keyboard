@@ -18,4 +18,9 @@ class ExampleRobolectricTest {
     val appName = context.getString(R.string.app_name)
     assertTrue("Expected non-blank app_name", appName.isNotBlank())
   }
+
+  @Test
+  fun `launch MainActivity without crash`() {
+    org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+  }
 }

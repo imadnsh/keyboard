@@ -8,14 +8,7 @@ class SmartKeyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         try {
-            if (FirebaseApp.getApps(this).isEmpty()) {
-                val initialized = FirebaseApp.initializeApp(this)
-                if (initialized == null) {
-                    Log.e("SmartKeyApplication", "Firebase initialization returned null. Check google-services.json.")
-                } else {
-                    Log.i("SmartKeyApplication", "Firebase initialized.")
-                }
-            }
+            com.example.firebase.ensureFirebaseInitialized(this)
         } catch (e: Exception) {
             Log.e("SmartKeyApplication", "Firebase initialization failed.", e)
         }

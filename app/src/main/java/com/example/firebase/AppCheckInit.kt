@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.os.UserManagerCompat
 import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
@@ -28,6 +29,25 @@ data class AppCheckBridgeStatus(
     val activeToken: String?,
     val customToken: String?
 )
+
+fun ensureFirebaseInitialized(context: Context): FirebaseApp? {
+    val appCtx = context.applicationContext
+    if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+        return FirebaseApp.getInstance()
+    }
+    return runCatching {
+        FirebaseApp.initializeApp(appCtx)
+    }.getOrNull() ?: runCatching {
+        val options = FirebaseOptions.Builder()
+            .setApplicationId("1:131390391808:android:6279a554da2db6ea32bae5")
+            .setApiKey("AIzaSyDMoxkUzkMEdLU54FReHIDXydT1yoN2sYc")
+            .setProjectId("gen-lang-client-0030011817")
+            .setStorageBucket("gen-lang-client-0030011817.firebasestorage.app")
+            .setGcmSenderId("131390391808")
+            .build()
+        FirebaseApp.initializeApp(appCtx, options)
+    }.getOrNull()
+}
 
 fun ensureAppCheckConfigured(context: Context) {
     if (!appCheckConfigured) {
@@ -72,9 +92,7 @@ fun applyCustomDebugToken(context: Context, token: String) {
     val cleaned = token.trim()
     if (!UserManagerCompat.isUserUnlocked(appCtx) || cleaned.isEmpty()) return
     try {
-        if (FirebaseApp.getApps(appCtx).isEmpty()) {
-            FirebaseApp.initializeApp(appCtx)
-        }
+        ensureFirebaseInitialized(appCtx)
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         customPrefs.edit().putString(CUSTOM_TOKEN_PREF, cleaned).commit()
 
@@ -102,9 +120,7 @@ fun resetAppCheckBridge(context: Context) {
         val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         customPrefs.edit().remove(CUSTOM_TOKEN_PREF).commit()
 
-        if (FirebaseApp.getApps(appCtx).isEmpty()) {
-            FirebaseApp.initializeApp(appCtx)
-        }
+        ensureFirebaseInitialized(appCtx)
         val persistenceKey = FirebaseApp.getInstance().persistenceKey
         val prefs = appCtx.getSharedPreferences("$DEBUG_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
         prefs.edit().apply {
@@ -135,9 +151,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             return
         }
 
-        if (FirebaseApp.getApps(appCtx).isEmpty()) {
-            FirebaseApp.initializeApp(appCtx)
-        }
+        ensureFirebaseInitialized(appCtx)
 
         if (BuildConfig.DEBUG) {
             val intentToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()?.takeIf { it.isNotBlank() }
