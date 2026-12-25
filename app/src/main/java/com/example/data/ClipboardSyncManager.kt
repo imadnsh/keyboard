@@ -69,8 +69,12 @@ object ClipboardSyncManager {
         withContext(Dispatchers.IO) {
             val appCtx = context.applicationContext
             val cm = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@withContext null
-            val clip = runCatching { cm.primaryClip }.getOrNull() ?: return@withContext null
-            if (clip.itemCount <= 0) return@withContext null
+            var clip = runCatching { cm.primaryClip }.getOrNull()
+            if (clip == null || clip.itemCount <= 0) {
+                delay(80L)
+                clip = runCatching { cm.primaryClip }.getOrNull()
+            }
+            if (clip == null || clip.itemCount <= 0) return@withContext null
 
             val prefs = appCtx.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
             val lastSig = prefs.getString(KEY_LAST_SIG, null)
@@ -131,9 +135,20 @@ object ClipboardSyncManager {
                     }
                 }
 
-                // Fallback: check raw text
-                val rawText = runCatching { item.coerceToText(appCtx)?.toString() }.getOrNull()?.trim()
-                if (!rawText.isNullOrEmpty() && rawText.length <= 2000) {
+                // Fallback: check raw text (supports Chrome, web browsers, long passages up to 50k chars)
+                val rawText = runCatching {
+                    val direct = item.text?.toString()
+                    if (!direct.isNullOrBlank()) {
+                        direct
+                    } else {
+                        item.coerceToText(appCtx)?.toString()
+                            ?: item.htmlText?.let {
+                                android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+                            }
+                    }
+                }.getOrNull()?.trim()
+
+                if (!rawText.isNullOrEmpty() && rawText.length <= 50_000) {
                     // Ignore bare content:// URIs if we failed to decode them as images
                     if (uriLooksLikeImage && rawText.startsWith("content://")) continue
                     val sig = "txt:${sha256(rawText.toByteArray()).take(24)}"

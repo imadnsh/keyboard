@@ -881,13 +881,13 @@ fun AiVerificationBridgeCard(
             }
 
             Text(
-                text = "عند تفعيل reCAPTCHA على الهاتف أو الشبكة الافتراضية لنسخة APK قد تحتاج إلى رمز Debug مسجّل في Firebase ليعمل Gemini AI بسلاسة.",
+                text = "لعمل ميزات Gemini AI على هاتفك دون توقف، يمكنك نسخ رمز التحقق لجهازك وإضافته في Firebase Console تحت App Check -> Manage debug tokens، أو لصق رمز مسجّل أدناه والضغط على تطبيق.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
             )
 
-            // Active mode & live Firebase App Check token display (matches SamNotes AI reference)
+            // Active mode & live Firebase App Check token display
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = if (!activeToken.isNullOrBlank()) {
@@ -939,7 +939,7 @@ fun AiVerificationBridgeCard(
                     }
 
                     Text(
-                        text = "التوكن النشط حالياً في الرانر:",
+                        text = "رمز التحقق لجهازك (Debug Token):",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -951,7 +951,7 @@ fun AiVerificationBridgeCard(
                     ) {
                         SelectionContainer {
                             Text(
-                                text = activeToken ?: "لم يتم استلام Debug Token من الرانر بعد (أو ألصق الرمز يدوياً أدناه)",
+                                text = activeToken ?: "جاري تهيئة رمز التحقق...",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
                                 color = if (!activeToken.isNullOrBlank()) EmeraldMint else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -1049,6 +1049,11 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         refreshAppCheckStatus()
     }
 
+    fun setAppCheckProviderMode(mode: String) {
+        com.example.firebase.setAppCheckProviderMode(getApplication(), mode)
+        refreshAppCheckStatus()
+    }
+
     fun testAiConnection() {
         if (_aiTestState.value is AiTestUiState.Testing) return
         viewModelScope.launch {
@@ -1059,7 +1064,18 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             res.onSuccess { msg ->
                 _aiTestState.value = AiTestUiState.Success(msg)
             }.onFailure { err ->
-                _aiTestState.value = AiTestUiState.Error(err.localizedMessage ?: "فشل اختبار الاتصال بالذكاء الاصطناعي")
+                val rawMsg = err.localizedMessage.orEmpty()
+                val friendlyMsg = when {
+                    "app check" in rawMsg.lowercase() || "403" in rawMsg ->
+                        "خطأ بالتحقق (403 App Check): انسخ رمز التحقق المعروض بالأعلى وأضفه في Firebase Console تحت App Check -> Manage debug tokens، أو ألصق رمزاً مسجلاً واضغط تطبيق."
+                    "quota" in rawMsg.lowercase() || "429" in rawMsg ->
+                        "تم بلوغ حد الطلبات السحابية المؤقت (429 Quota). انتظر قليلاً وجرب مجدداً."
+                    "timeout" in rawMsg.lowercase() || "network" in rawMsg.lowercase() ->
+                        "انتهت مهلة الاتصال بالخادم. تحقق من اتصال هاتفك بالإنترنت."
+                    else ->
+                        "فشل الاتصال: ${rawMsg.ifBlank { "حدث خطأ غير متوقع" }}"
+                }
+                _aiTestState.value = AiTestUiState.Error(friendlyMsg)
             }
         }
     }
