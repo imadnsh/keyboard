@@ -127,7 +127,6 @@ enum class KeyboardThemeMode(
 
 enum class SwipeControlMode(val displayName: String) {
     NONE("No swipe gestures"),
-    SWIPE_TO_TYPE("Swipe to type"),
     CURSOR_CONTROL("Cursor control")
 }
 
@@ -211,7 +210,7 @@ data class KeyboardSettings(
     val toolbarItems: List<ToolbarAction> = defaultToolbarItems(),
 
     // Swipe, touch & feedback
-    val swipeControlMode: SwipeControlMode = SwipeControlMode.SWIPE_TO_TYPE,
+    val swipeControlMode: SwipeControlMode = SwipeControlMode.CURSOR_CONTROL,
     val longPressDelayMs: Int = 350,
     val vibrationFeedback: Boolean = true,
     val soundOnKeypress: Boolean = false,

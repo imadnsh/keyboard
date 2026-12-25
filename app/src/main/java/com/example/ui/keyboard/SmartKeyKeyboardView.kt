@@ -198,9 +198,11 @@ import com.example.ui.theme.EmeraldCircuitPalette
 import com.example.ui.theme.ArtDecoGatsbyPalette
 import com.example.viewmodel.KeyboardPanel
 import com.example.viewmodel.ShiftState
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -2535,20 +2537,7 @@ private fun KeysGridArea(
 
     val isOneHanded = settings.keyboardMode == KeyboardMode.ONE_HANDED
     val isSplit = settings.keyboardMode == KeyboardMode.SPLIT
-    val isSwipeTypingEnabled = panel == KeyboardPanel.ALPHA && settings.swipeControlMode == SwipeControlMode.SWIPE_TO_TYPE
     val longPressDelayMs = settings.longPressDelayMs.coerceIn(180, 750).toLong()
-
-    // Track Swipe-to-Type geometry and trail inside the 3 letter rows (plain HashMap avoids SnapshotState thrashing)
-    val swipeBounds = remember { HashMap<String, Pair<KeyType, Rect>>(40) }
-    var alphaBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val trailPoints = remember { mutableStateListOf<Offset>() }
-    val touchSlop = LocalViewConfiguration.current.touchSlop
-
-    val currentLanguage by rememberUpdatedState(settings.activeLanguage)
-    val currentShift by rememberUpdatedState(shiftState)
-    val currentOnCommitSwipeWord by rememberUpdatedState(onCommitSwipeWord)
-    val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
-    val currentIsAltPopupActive by rememberUpdatedState(isAltPopupActive)
 
     Row(
         modifier = Modifier
@@ -2567,7 +2556,7 @@ private fun KeysGridArea(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy((keyGapDp.value + 1.5f).dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             if (showNumRow) {
                 KeyRow(
@@ -2609,106 +2598,11 @@ private fun KeysGridArea(
                 )
             }
 
-            // 3 Alpha / Symbol Rows wrapped in Swipe-to-Type Tracker + Glowing Trail Canvas
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { alphaBoxCoords = it }
-                    .pointerInput(isSwipeTypingEnabled) {
-                        if (!isSwipeTypingEnabled) return@pointerInput
-                        val swipeStartMinDistPx = 18.dp.toPx()
-                        awaitEachGesture {
-                            if (currentIsAltPopupActive) return@awaitEachGesture
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            val startHit = swipeBounds.entries.firstOrNull { (_, info) ->
-                                info.second.contains(down.position)
-                            }
-                            if (startHit?.value?.first != KeyType.CHAR) {
-                                // Let Shift/Backspace handle their own tap/swipe-word gestures untouched
-                                return@awaitEachGesture
-                            }
-
-                            var isSwiping = false
-                            val visitedKeys = mutableListOf(startHit.key)
-
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (currentIsAltPopupActive) {
-                                        isSwiping = false
-                                        visitedKeys.clear()
-                                        trailPoints.clear()
-                                        currentOnSwipePreview(null)
-                                        break
-                                    }
-                                    // Track strictly this finger's pointerId so two-thumb rapid typing never hijacks taps
-                                    val active = event.changes.firstOrNull { it.id == down.id }
-                                    if (active == null || !active.pressed) break
-
-                                    // If another finger is pressed down, treat this as multi-touch typing, not a swipe
-                                    if (!isSwiping && event.changes.count { it.pressed } > 1) {
-                                        break
-                                    }
-
-                                    val dx = active.position.x - down.position.x
-                                    val dy = active.position.y - down.position.y
-                                    val movedEnough = (dx * dx + dy * dy) > (swipeStartMinDistPx * swipeStartMinDistPx)
-
-                                    if (!isSwiping) {
-                                        if (movedEnough) {
-                                            val hit = swipeBounds.entries.firstOrNull { (_, info) ->
-                                                info.first == KeyType.CHAR && info.second.contains(active.position)
-                                            }
-                                            // Only activate swipe & consume once the finger genuinely crosses onto a SECOND distinct key
-                                            if (hit != null && hit.key != startHit.key) {
-                                                isSwiping = true
-                                                visitedKeys.add(hit.key)
-                                                active.consume()
-                                                trailPoints.clear()
-                                                trailPoints.add(down.position)
-                                                trailPoints.add(active.position)
-                                                val previewList = PredictionEngine.decodeSwipe(visitedKeys.map { it.substringBefore("_r") }, currentLanguage)
-                                                currentOnSwipePreview(previewList.firstOrNull())
-                                            }
-                                        }
-                                    } else {
-                                        active.consume()
-                                        trailPoints.add(active.position)
-                                        val hit = swipeBounds.entries.firstOrNull { (_, info) ->
-                                            info.first == KeyType.CHAR && info.second.contains(active.position)
-                                        }
-                                        if (hit != null && visitedKeys.lastOrNull() != hit.key) {
-                                            visitedKeys.add(hit.key)
-                                            val previewList = PredictionEngine.decodeSwipe(visitedKeys.map { it.substringBefore("_r") }, currentLanguage)
-                                            currentOnSwipePreview(previewList.firstOrNull())
-                                        }
-                                    }
-                                }
-                            } finally {
-                                if (isSwiping && visitedKeys.size >= 2) {
-                                    val decoded = PredictionEngine.decodeSwipe(visitedKeys.map { it.substringBefore("_r") }, currentLanguage)
-                                    val best = decoded.firstOrNull()
-                                    if (!best.isNullOrBlank()) {
-                                        val formatted = if (currentLanguage == KeyboardLanguage.ENGLISH_UK &&
-                                            currentShift == ShiftState.ON &&
-                                            best.firstOrNull()?.isLowerCase() == true
-                                        ) {
-                                            best.replaceFirstChar { it.uppercase() }
-                                        } else {
-                                            best
-                                        }
-                                        currentOnCommitSwipeWord(formatted)
-                                    }
-                                }
-                                currentOnSwipePreview(null)
-                                trailPoints.clear()
-                            }
-                        }
-                    }
-            ) {
+            // 3 Alpha / Symbol Rows (zero swipe-to-type interception — every key tap goes straight to the key)
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy((keyGapDp.value + 1.5f).dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     rows.forEachIndexed { rowIdx, rowKeys ->
                         val iosRow2Inset = isIosMode &&
@@ -2749,14 +2643,6 @@ private fun KeysGridArea(
                                 arabicShift = arabicShift,
                                 isSplit = isSplit,
                                 swipeControlMode = settings.swipeControlMode,
-                                onKeyPositioned = if (isSwipeTypingEnabled) {
-                                    { spec, coords ->
-                                        val parent = alphaBoxCoords
-                                        if (parent != null && parent.isAttached && coords.isAttached) {
-                                            swipeBounds["${spec.output}_r${rowIdx}"] = spec.type to parent.localBoundingBoxOf(coords, false)
-                                        }
-                                    }
-                                } else null,
                                 onKeyCommit = onKeyCommit,
                                 onBackspace = onBackspace,
                                 onDeleteWord = onDeleteWord,
@@ -2771,31 +2657,6 @@ private fun KeysGridArea(
                                 onOpenEmoji = { onPanelChange(KeyboardPanel.EMOJI) }
                             )
                         }
-                    }
-                }
-
-                // Glowing Samsung-style Swipe-to-Type Trail Overlay
-                if (trailPoints.size >= 2) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val path = Path().apply {
-                            moveTo(trailPoints.first().x, trailPoints.first().y)
-                            for (i in 1 until trailPoints.size) {
-                                val prev = trailPoints[i - 1]
-                                val curr = trailPoints[i]
-                                quadraticTo(prev.x, prev.y, (prev.x + curr.x) / 2f, (prev.y + curr.y) / 2f)
-                            }
-                            lineTo(trailPoints.last().x, trailPoints.last().y)
-                        }
-                        drawPath(
-                            path = path,
-                            color = palette.accentBlue.copy(alpha = 0.35f),
-                            style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-                        drawPath(
-                            path = path,
-                            color = palette.accentBlue,
-                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
                     }
                 }
             }
@@ -2929,9 +2790,11 @@ private fun KeyRow(
     showEmojiMicBadge: Boolean = false
 ) {
     val splitMid = keys.size / 2
+    val hHalfGap = keySpacingDp / 2
+    val vHalfGap = ((keySpacingDp.value + 0.5f) / 2f).dp
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(keySpacingDp)
+        horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         keys.forEachIndexed { index, keySpec ->
             if (isSplit && index == splitMid) {
@@ -2977,6 +2840,8 @@ private fun KeyRow(
                 onOpenEmoji = onOpenEmoji,
                 onEmojiLongPressVoice = onEmojiLongPressVoice,
                 showEmojiMicBadge = showEmojiMicBadge,
+                keyHorizontalPadding = hHalfGap,
+                keyVerticalPadding = vHalfGap,
                 modifier = Modifier.weight(keySpec.weight)
             )
         }
@@ -3024,13 +2889,13 @@ private fun KeyboardKeyButton(
     onOpenEmoji: () -> Unit = {},
     onEmojiLongPressVoice: () -> Unit = {},
     showEmojiMicBadge: Boolean = false,
+    keyHorizontalPadding: Dp = 0.dp,
+    keyVerticalPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var isPressed by remember { mutableStateOf(false) }
-    var dragAccum by remember { mutableFloatStateOf(0f) }
     var keyBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val repeatScope = rememberCoroutineScope()
-    val touchSlop = LocalViewConfiguration.current.touchSlop
 
     val currentOnCommit by rememberUpdatedState(onCommit)
     val currentOnEnterAction by rememberUpdatedState(onEnterAction)
@@ -3110,46 +2975,61 @@ private fun KeyboardKeyButton(
     val currentRenderedLabel by rememberUpdatedState(renderedLabel)
     val tag = remember(keySpec.type, keySpec.label) { "key_${keySpec.type.name.lowercase()}_${keySpec.label}" }
 
-    Box(
-        modifier = modifier.onGloballyPositioned { coords ->
-            keyBoxCoords = coords
-            onKeyPositioned?.invoke(keySpec, coords)
-        }
-    ) {
-        val gestureModifier = when (keySpec.type) {
-            KeyType.SPACE -> Modifier
-                .pointerInput(swipeControlMode) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
+    val gestureModifier = when (keySpec.type) {
+        KeyType.SPACER -> Modifier
+
+        KeyType.SPACE -> Modifier.pointerInput(swipeControlMode) {
+            val cursorStartThresholdPx = 14.dp.toPx()
+            val cursorStepPx = 24f
+            val outerContext = currentCoroutineContext()
+            awaitPointerEventScope {
+                while (outerContext.isActive) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    isPressed = true
+                    var lastX = down.position.x
+                    var dragAccum = 0f
+                    var totalAbsDx = 0f
+                    var movedCursor = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val active = event.changes.firstOrNull { it.id == down.id }
+                            if (active == null || !active.pressed) break
                             if (swipeControlMode != SwipeControlMode.NONE) {
-                                dragAccum += dragAmount
-                                if (dragAccum > 24f) {
-                                    currentOnMoveCursor(1)
-                                    dragAccum = 0f
-                                } else if (dragAccum < -24f) {
-                                    currentOnMoveCursor(-1)
-                                    dragAccum = 0f
+                                val dx = active.position.x - lastX
+                                lastX = active.position.x
+                                totalAbsDx += abs(dx)
+                                if (movedCursor || totalAbsDx > cursorStartThresholdPx) {
+                                    dragAccum += dx
+                                    if (dragAccum > cursorStepPx) {
+                                        movedCursor = true
+                                        currentOnMoveCursor(1)
+                                        dragAccum = 0f
+                                        active.consume()
+                                    } else if (dragAccum < -cursorStepPx) {
+                                        movedCursor = true
+                                        currentOnMoveCursor(-1)
+                                        dragAccum = 0f
+                                        active.consume()
+                                    }
                                 }
                             }
-                        },
-                        onDragEnd = { dragAccum = 0f }
-                    )
+                        }
+                        if (!movedCursor) {
+                            currentOnCommit(" ")
+                        }
+                    } finally {
+                        isPressed = false
+                    }
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            isPressed = true
-                            tryAwaitRelease()
-                            isPressed = false
-                        },
-                        onTap = { currentOnCommit(" ") }
-                    )
-                }
+            }
+        }
 
-            KeyType.BACKSPACE -> Modifier.pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+        KeyType.BACKSPACE -> Modifier.pointerInput(Unit) {
+            val outerContext = currentCoroutineContext()
+            awaitPointerEventScope {
+                while (outerContext.isActive) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     isPressed = true
                     var lastX = down.position.x
                     var totalDx = 0f
@@ -3166,19 +3046,17 @@ private fun KeyboardKeyButton(
                     }
                     try {
                         while (true) {
-                            val event = awaitPointerEvent()
-                            val activeChange = event.changes.firstOrNull { it.pressed }
-                            if (activeChange != null) {
-                                val dx = activeChange.position.x - lastX
-                                lastX = activeChange.position.x
-                                totalDx += dx
-                                if (!swipedWord && totalDx < -48f) {
-                                    swipedWord = true
-                                    repeatJob.cancel()
-                                    currentOnDeleteWord()
-                                }
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val active = event.changes.firstOrNull { it.id == down.id }
+                            if (active == null || !active.pressed) break
+                            val dx = active.position.x - lastX
+                            lastX = active.position.x
+                            totalDx += dx
+                            if (!swipedWord && totalDx < -48f) {
+                                swipedWord = true
+                                repeatJob.cancel()
+                                currentOnDeleteWord()
                             }
-                            if (event.changes.all { !it.pressed }) break
                         }
                     } finally {
                         repeatJob.cancel()
@@ -3186,14 +3064,17 @@ private fun KeyboardKeyButton(
                     }
                 }
             }
+        }
 
-            else -> Modifier.pointerInput(keySpec.output, keySpec.type, allowPopups) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+        else -> Modifier.pointerInput(keySpec.type, allowPopups) {
+            val outerContext = currentCoroutineContext()
+            awaitPointerEventScope {
+                while (outerContext.isActive) {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     isPressed = true
                     var altPopupOpened = false
                     var voiceLongPressed = false
-                    var cancelledByMovement = false
+                    var released = false
                     var selectedAltIdx = 0
 
                     val spec = currentKeySpec
@@ -3219,6 +3100,7 @@ private fun KeyboardKeyButton(
                     val longPressJob = if (canLongPress && allowPopups) {
                         repeatScope.launch {
                             delay(currentLongPressDelay)
+                            if (released) return@launch
                             val latestSpec = currentKeySpec
                             if (latestSpec.type == KeyType.EMOJI) {
                                 voiceLongPressed = true
@@ -3243,10 +3125,8 @@ private fun KeyboardKeyButton(
                     } else null
 
                     try {
-                        val tapCancelDistPx = maxOf(size.height.toFloat() * 1.1f, 52.dp.toPx())
-                        val tapCancelDistSq = tapCancelDistPx * tapCancelDistPx
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             val active = event.changes.firstOrNull { it.id == down.id }
                             if (active == null || !active.pressed) break
 
@@ -3266,27 +3146,18 @@ private fun KeyboardKeyButton(
                                         currentOnUpdateAltPopupIndex(resolved)
                                     }
                                 }
-                            } else if (!voiceLongPressed) {
-                                val dx = active.position.x - down.position.x
-                                val dy = active.position.y - down.position.y
-                                // Only cancel a quick tap if a real multi-key swipe consumed it OR finger dragged far off the key
-                                if (active.isConsumed || (dx * dx + dy * dy) > tapCancelDistSq) {
-                                    cancelledByMovement = true
-                                    longPressJob?.cancel()
-                                    currentOnHideKeyPreview()
-                                    isPressed = false
-                                    break
-                                }
                             }
                         }
 
+                        released = true
                         longPressJob?.cancel()
                         val finalSpec = currentKeySpec
                         if (altPopupOpened && finalSpec.altChars.isNotEmpty()) {
                             val chosen = finalSpec.altChars[selectedAltIdx.coerceIn(0, finalSpec.altChars.lastIndex)]
+                            altPopupOpened = false
                             currentOnDismissAltPopup()
                             currentOnCommit(chosen)
-                        } else if (!voiceLongPressed && !cancelledByMovement) {
+                        } else if (!voiceLongPressed) {
                             when (finalSpec.type) {
                                 KeyType.CHAR, KeyType.COMMA, KeyType.PERIOD -> currentOnCommit(finalSpec.output)
                                 KeyType.SHIFT -> currentOnToggleShift()
@@ -3301,6 +3172,7 @@ private fun KeyboardKeyButton(
                             }
                         }
                     } finally {
+                        released = true
                         longPressJob?.cancel()
                         isPressed = false
                         currentOnHideKeyPreview()
@@ -3311,7 +3183,18 @@ private fun KeyboardKeyButton(
                 }
             }
         }
+    }
 
+    // Attach gestureModifier to the outer full-slot Box (BEFORE padding) so zero dead pixels exist between keys or rows
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                keyBoxCoords = coords
+                onKeyPositioned?.invoke(keySpec, coords)
+            }
+            .then(gestureModifier)
+            .padding(horizontal = keyHorizontalPadding, vertical = keyVerticalPadding)
+    ) {
         // Authentic bottom shadow lip for iPhone Classic / Samsung Light keycaps (GPU-cheap, zero RenderNode shadow overhead)
         Box(
             modifier = Modifier
@@ -3335,7 +3218,6 @@ private fun KeyboardKeyButton(
                 } else null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(gestureModifier)
                     .semantics {
                         contentDescription = when (keySpec.type) {
                             KeyType.SHIFT -> "Shift"

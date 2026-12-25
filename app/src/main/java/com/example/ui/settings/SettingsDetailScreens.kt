@@ -942,6 +942,17 @@ fun WritingAssistSettingsScreen(
     SettingsSubScaffold("Writing assist", onBack) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
+                AiVerificationBridgeCard(
+                    status = appCheckStatus,
+                    aiTestState = aiTestState,
+                    onRefresh = onRefreshAppCheck,
+                    onApplyToken = onApplyCustomToken,
+                    onResetToken = onResetAppCheckToken,
+                    onTestConnection = onTestAiConnection
+                )
+            }
+
+            item {
                 SectionLabel("Active AI Assistant")
                 SettingsGroupCard {
                     listOf(
@@ -1068,17 +1079,6 @@ fun WritingAssistSettingsScreen(
                         )
                     }
                 }
-            }
-
-            item {
-                AiVerificationBridgeCard(
-                    status = appCheckStatus,
-                    aiTestState = aiTestState,
-                    onRefresh = onRefreshAppCheck,
-                    onApplyToken = onApplyCustomToken,
-                    onResetToken = onResetAppCheckToken,
-                    onTestConnection = onTestAiConnection
-                )
             }
 
             item {
