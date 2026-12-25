@@ -34,12 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -95,6 +90,7 @@ import com.example.viewmodel.KeyboardPanel
 import com.example.viewmodel.ShiftState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.example.ui.theme.SmartKeyIcons
 
 private fun checkImeEnabled(context: Context): Boolean {
     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -262,7 +258,7 @@ fun KeyboardPlaygroundScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Keyboard,
+                                    imageVector = SmartKeyIcons.Keyboard,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -292,7 +288,7 @@ fun KeyboardPlaygroundScreen(
                             modifier = Modifier.testTag("top_emoji_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.EmojiEmotions,
+                                imageVector = SmartKeyIcons.EmojiEmotions,
                                 contentDescription = "Open Emoji Picker",
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
@@ -448,12 +444,12 @@ fun KeyboardPlaygroundScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(SmartKeyIcons.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("تبديل الكيبورد", fontSize = 12.sp)
                                 }
                                 OutlinedButton(onClick = onOpenSettings) {
-                                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(SmartKeyIcons.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("الإعدادات", fontSize = 12.sp)
                                 }
@@ -502,7 +498,7 @@ fun KeyboardPlaygroundScreen(
                                     }
                                 ) {
                                     Icon(
-                                        Icons.Default.ContentCopy,
+                                        SmartKeyIcons.ContentCopy,
                                         contentDescription = "Copy text",
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -559,7 +555,7 @@ fun KeyboardPlaygroundScreen(
                         onClick = { onToggleKeyboardVisible(true) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Keyboard, contentDescription = null)
+                        Icon(SmartKeyIcons.Keyboard, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("إظهار لوحة المفاتيح")
                     }

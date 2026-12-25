@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,6 +63,7 @@ import com.example.data.KeyboardSettings
 import com.example.ui.theme.EmeraldMint
 import com.example.viewmodel.ApkExtractUiState
 import com.example.viewmodel.AppScreen
+import com.example.ui.theme.SmartKeyIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -459,7 +459,7 @@ fun SettingsHomeScreen(
                                 Text("جاري الاستخراج إلى Download...")
                             } else {
                                 Icon(
-                                    imageVector = Icons.Default.Download,
+                                    imageVector = SmartKeyIcons.Download,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )

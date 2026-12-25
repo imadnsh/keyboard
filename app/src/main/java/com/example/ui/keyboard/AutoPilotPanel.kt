@@ -36,14 +36,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -78,6 +73,7 @@ import com.example.ai.AutoPilotVibe
 import com.example.ui.theme.KeyboardPalette
 import kotlin.math.cos
 import kotlin.math.sin
+import com.example.ui.theme.SmartKeyIcons
 
 // Cohesive dual-mode accent tokens for Auto Pilot & Crazy Auto Pilot
 private val PilotCyan = Color(0xFF06B6D4)
@@ -127,7 +123,7 @@ fun AutoPilotToolbarIcon(
                 .background(palette.toolbarIconBg)
         ) {
             Icon(
-                imageVector = if (isCrazy) Icons.Default.LocalFireDepartment else Icons.Default.FlightTakeoff,
+                imageVector = if (isCrazy) SmartKeyIcons.LocalFireDepartment else SmartKeyIcons.FlightTakeoff,
                 contentDescription = if (isCrazy) "Crazy Auto Pilot" else "Auto Pilot",
                 tint = palette.toolbarIconTint,
                 modifier = Modifier.size(19.dp)
@@ -205,7 +201,7 @@ fun AutoPilotToolbarIcon(
                 .background(bgTint)
         ) {
             Icon(
-                imageVector = if (isCrazy) Icons.Default.LocalFireDepartment else Icons.Default.FlightTakeoff,
+                imageVector = if (isCrazy) SmartKeyIcons.LocalFireDepartment else SmartKeyIcons.FlightTakeoff,
                 contentDescription = if (isCrazy) "Crazy Auto Pilot active" else "Auto Pilot active",
                 tint = iconTint,
                 modifier = Modifier
@@ -356,7 +352,7 @@ fun AutoPilotTopBarHud(
                     )
                 } else {
                     Icon(
-                        imageVector = if (isCrazy) Icons.Default.LocalFireDepartment else Icons.Default.FlightTakeoff,
+                        imageVector = if (isCrazy) SmartKeyIcons.LocalFireDepartment else SmartKeyIcons.FlightTakeoff,
                         contentDescription = "Open Auto Pilot Cockpit",
                         tint = Color.White,
                         modifier = Modifier
@@ -432,7 +428,7 @@ fun AutoPilotTopBarHud(
             }
 
             HudCircleAction(
-                icon = Icons.Default.Tune,
+                icon = SmartKeyIcons.Tune,
                 contentDesc = "Auto Pilot Cockpit",
                 tint = palette.keyText,
                 bg = Color.White.copy(alpha = 0.1f),
@@ -690,7 +686,7 @@ fun AutoPilotCockpitPanel(
                 ) {
                     CockpitModePill(
                         label = "Auto",
-                        icon = Icons.Default.FlightTakeoff,
+                        icon = SmartKeyIcons.FlightTakeoff,
                         selected = !isCrazyMode,
                         selectedColors = listOf(PilotCyan, PilotIndigo),
                         onClick = { onSelectCrazyMode(false) },
@@ -698,7 +694,7 @@ fun AutoPilotCockpitPanel(
                     )
                     CockpitModePill(
                         label = "Crazy 🔥",
-                        icon = Icons.Default.LocalFireDepartment,
+                        icon = SmartKeyIcons.LocalFireDepartment,
                         selected = isCrazyMode,
                         selectedColors = listOf(CrazyOrange, CrazyMagenta),
                         onClick = { onSelectCrazyMode(true) },
@@ -760,7 +756,7 @@ fun AutoPilotCockpitPanel(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
                         ) {
-                            Icon(Icons.Default.Bolt, contentDescription = null, tint = accentGlow, modifier = Modifier.size(11.dp))
+                            Icon(SmartKeyIcons.Bolt, contentDescription = null, tint = accentGlow, modifier = Modifier.size(11.dp))
                             Text("$repliesCount", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -1062,7 +1058,7 @@ fun AutoPilotCockpitPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = null, tint = accentGlow, modifier = Modifier.size(11.dp))
+                                Icon(SmartKeyIcons.ContentPaste, contentDescription = null, tint = accentGlow, modifier = Modifier.size(11.dp))
                                 Text(
                                     text = "احتياطي من الحافظة: $latestCopiedText",
                                     color = Color.White.copy(alpha = 0.72f),
@@ -1240,7 +1236,7 @@ fun AutoPilotCockpitPanel(
                         )
                     } else {
                         Icon(
-                            imageVector = if (isCrazyMode) Icons.Default.LocalFireDepartment else Icons.Default.FlightTakeoff,
+                            imageVector = if (isCrazyMode) SmartKeyIcons.LocalFireDepartment else SmartKeyIcons.FlightTakeoff,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier

@@ -44,50 +44,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.FirstPage
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.LastPage
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SpaceBar
-import androidx.compose.material.icons.filled.Spellcheck
-import androidx.compose.material.icons.filled.Subject
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -159,6 +125,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import com.example.ui.theme.SmartKeyIcons
 
 private fun Modifier.repeatBackspaceGesture(onBackspace: () -> Unit): Modifier = composed {
     val scope = rememberCoroutineScope()
@@ -686,7 +653,7 @@ fun EmojiPickerPanel(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        imageVector = SmartKeyIcons.Backspace,
                         contentDescription = "Delete emoji or character",
                         tint = palette.keyText,
                         modifier = Modifier.size(22.dp)
@@ -724,14 +691,14 @@ fun OverflowMenuPanel(
     val rows: List<List<OverflowToolItem>> = listOf(
         listOf(
             OverflowToolItem(
-                icon = Icons.Default.FlightTakeoff,
+                icon = SmartKeyIcons.FlightTakeoff,
                 label = "Auto Pilot",
                 subtitle = if (isAutoPilotActive && !isCrazyAutoPilot) "ON" else null,
                 isActive = isAutoPilotActive && !isCrazyAutoPilot,
                 onClick = { onActionClick(ToolbarAction.AUTO_PILOT) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.LocalFireDepartment,
+                icon = SmartKeyIcons.LocalFireDepartment,
                 label = "Crazy Pilot",
                 subtitle = if (isCrazyAutoPilot) "🔥" else null,
                 isActive = isCrazyAutoPilot,
@@ -739,53 +706,53 @@ fun OverflowMenuPanel(
                 onClick = { onActionClick(ToolbarAction.CRAZY_AUTO_PILOT) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.Draw,
+                icon = SmartKeyIcons.Draw,
                 label = "Handwriting",
                 onClick = { onActionClick(ToolbarAction.HANDWRITING) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.VpnKey,
+                icon = SmartKeyIcons.VpnKey,
                 label = "Quick Fill",
                 onClick = { onActionClick(ToolbarAction.PASS_SNIPPETS) }
             )
         ),
         listOf(
             OverflowToolItem(
-                icon = Icons.Default.TextFields,
+                icon = SmartKeyIcons.TextFields,
                 label = "Text Edit",
                 onClick = { onActionClick(ToolbarAction.TEXT_EDIT) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.Dialpad,
+                icon = SmartKeyIcons.Dialpad,
                 label = "Number Pad",
                 onClick = { onActionClick(ToolbarAction.NUMBER_PAD) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.FontDownload,
+                icon = SmartKeyIcons.FontDownload,
                 label = "Fonts",
                 onClick = { onActionClick(ToolbarAction.FONTS) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.AspectRatio,
+                icon = SmartKeyIcons.AspectRatio,
                 label = "Resize",
                 onClick = { onActionClick(ToolbarAction.RESIZE) }
             )
         ),
         listOf(
             OverflowToolItem(
-                icon = Icons.Default.PhoneAndroid,
+                icon = SmartKeyIcons.PhoneAndroid,
                 label = "One-hand",
                 isActive = currentMode == KeyboardMode.ONE_HANDED,
                 onClick = { onActionClick(ToolbarAction.ONE_HANDED) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.Layers,
+                icon = SmartKeyIcons.Layers,
                 label = "Mode",
                 subtitle = modeShort,
                 onClick = { onActionClick(ToolbarAction.MODE) }
             ),
             OverflowToolItem(
-                icon = Icons.Default.Palette,
+                icon = SmartKeyIcons.Palette,
                 label = "Themes",
                 onClick = onOpenThemes
             ),
@@ -1040,7 +1007,7 @@ fun WritingAssistPanel(
                         modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
                         Icon(
-                            imageVector = if (inSubView) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Default.Keyboard,
+                            imageVector = if (inSubView) Icons.AutoMirrored.Filled.KeyboardArrowLeft else SmartKeyIcons.Keyboard,
                             contentDescription = if (inSubView) "All tools" else "Back to keyboard",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -1088,7 +1055,7 @@ fun WritingAssistPanel(
                         modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.FlightTakeoff,
+                            imageVector = SmartKeyIcons.FlightTakeoff,
                             contentDescription = "Auto Pilot",
                             tint = Color.White,
                             modifier = Modifier.size(13.dp)
@@ -1119,7 +1086,7 @@ fun WritingAssistPanel(
                         modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.LocalFireDepartment,
+                            imageVector = SmartKeyIcons.LocalFireDepartment,
                             contentDescription = "Crazy Auto Pilot",
                             tint = if (isCrazyAutoPilot) Color(0xFFFDE047) else Color(0xFFFDA4AF),
                             modifier = Modifier.size(13.dp)
@@ -1573,7 +1540,7 @@ fun WritingAssistPanel(
                                 .weight(1f)
                         ) {
                             AssistTile(
-                                icon = Icons.Default.Spellcheck,
+                                icon = SmartKeyIcons.Spellcheck,
                                 label = "Spelling",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1585,7 +1552,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.Default.EditNote,
+                                icon = SmartKeyIcons.EditNote,
                                 label = "Style",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1594,7 +1561,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.Default.Subject,
+                                icon = SmartKeyIcons.Subject,
                                 label = "Summary",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1606,7 +1573,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                                icon = SmartKeyIcons.FormatListBulleted,
                                 label = "Bullets",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1626,7 +1593,7 @@ fun WritingAssistPanel(
                                 .weight(1f)
                         ) {
                             AssistTile(
-                                icon = Icons.Default.TableChart,
+                                icon = SmartKeyIcons.TableChart,
                                 label = "Table",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1638,7 +1605,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.Default.AutoAwesome,
+                                icon = SmartKeyIcons.AutoAwesome,
                                 label = "Compose",
                                 bg = tileSurface.copy(alpha = 0.2f),
                                 border = Color.White.copy(alpha = 0.3f),
@@ -1647,7 +1614,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.Default.Translate,
+                                icon = SmartKeyIcons.Translate,
                                 label = "Translate",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1656,7 +1623,7 @@ fun WritingAssistPanel(
                                 modifier = Modifier.weight(1f)
                             )
                             AssistTile(
-                                icon = Icons.AutoMirrored.Filled.Reply,
+                                icon = SmartKeyIcons.Reply,
                                 label = "Replies",
                                 bg = cardBg,
                                 border = tileBorder,
@@ -1787,7 +1754,7 @@ fun TextEditPanel(
                 colors = ButtonDefaults.buttonColors(containerColor = palette.keyBackground, contentColor = palette.keyText),
                 modifier = Modifier.weight(1f).height(52.dp)
             ) {
-                Icon(Icons.Default.FirstPage, contentDescription = "Start")
+                Icon(SmartKeyIcons.FirstPage, contentDescription = "Start")
                 Spacer(Modifier.width(4.dp))
                 Text("Start", fontSize = 13.sp)
             }
@@ -1796,7 +1763,7 @@ fun TextEditPanel(
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accentBlue, contentColor = Color.White),
                 modifier = Modifier.weight(1f).height(52.dp)
             ) {
-                Icon(Icons.Default.SelectAll, contentDescription = "Select all")
+                Icon(SmartKeyIcons.SelectAll, contentDescription = "Select all")
                 Spacer(Modifier.width(4.dp))
                 Text("Select All", fontSize = 13.sp)
             }
@@ -1807,7 +1774,7 @@ fun TextEditPanel(
             ) {
                 Text("End", fontSize = 13.sp)
                 Spacer(Modifier.width(4.dp))
-                Icon(Icons.Default.LastPage, contentDescription = "End")
+                Icon(SmartKeyIcons.LastPage, contentDescription = "End")
             }
         }
 
@@ -1833,7 +1800,7 @@ fun TextEditPanel(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.AutoMirrored.Filled.Backspace,
+                        SmartKeyIcons.Backspace,
                         contentDescription = "Delete",
                         tint = palette.keyText,
                         modifier = Modifier.size(22.dp)
@@ -1880,7 +1847,7 @@ fun NumberPadPanel(
             Text("Number & Math Pad", color = palette.keyText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Row {
                 IconButton(onClick = onBackspace) {
-                    Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace", tint = palette.keyText)
+                    Icon(SmartKeyIcons.Backspace, contentDescription = "Backspace", tint = palette.keyText)
                 }
                 TextButton(onClick = onClose) {
                     Text("ABC", color = palette.accentBlue, fontWeight = FontWeight.Bold)
@@ -1952,7 +1919,7 @@ fun TranslationPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Translate, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
+                Icon(SmartKeyIcons.Translate, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("الترجمة الفورية", color = palette.keyText, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
             }
@@ -2015,7 +1982,7 @@ fun TranslationPanel(
                     }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.SwapHoriz, contentDescription = "Swap languages", tint = palette.accentBlue, modifier = Modifier.size(16.dp))
+                    Icon(SmartKeyIcons.SwapHoriz, contentDescription = "Swap languages", tint = palette.accentBlue, modifier = Modifier.size(16.dp))
                 }
             }
             val targetChoices = languages.filter { it != "Auto" }
@@ -2328,7 +2295,7 @@ fun ClipboardPanel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.ContentPaste,
+                            imageVector = SmartKeyIcons.ContentPaste,
                             contentDescription = null,
                             tint = palette.accentBlue,
                             modifier = Modifier.size(16.dp)
@@ -2379,7 +2346,7 @@ fun ClipboardPanel(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Image, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(14.dp))
+                        Icon(SmartKeyIcons.Image, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(14.dp))
                         Text("صور", color = palette.accentBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -2626,7 +2593,7 @@ fun ClipboardPanel(
                     modifier = Modifier.padding(horizontal = 9.dp)
                 ) {
                     Icon(
-                        imageVector = if (viewMode == ClipboardViewMode.CARDS) Icons.Default.GridView else Icons.Default.ViewAgenda,
+                        imageVector = if (viewMode == ClipboardViewMode.CARDS) SmartKeyIcons.GridView else SmartKeyIcons.ViewAgenda,
                         contentDescription = "تبديل شكل الحافظة",
                         tint = palette.accentBlue,
                         modifier = Modifier.size(14.dp)
@@ -2656,7 +2623,7 @@ fun ClipboardPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (activeFilter == ClipboardFilter.IMAGES) Icons.Default.Image else Icons.Default.ContentPaste,
+                                imageVector = if (activeFilter == ClipboardFilter.IMAGES) SmartKeyIcons.Image else SmartKeyIcons.ContentPaste,
                                 contentDescription = null,
                                 tint = palette.accentBlue,
                                 modifier = Modifier.size(22.dp)
@@ -2680,7 +2647,7 @@ fun ClipboardPanel(
                             onClick = onImportScreenshots,
                             border = BorderStroke(1.dp, palette.accentBlue.copy(alpha = 0.6f))
                         ) {
-                            Icon(Icons.Default.Image, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
+                            Icon(SmartKeyIcons.Image, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("استيراد صور / لقطات شاشة", color = palette.accentBlue, fontSize = 12.sp)
                         }
@@ -2788,7 +2755,7 @@ fun ClipboardPanel(
                                                 .background(palette.accentBlue)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.PushPin,
+                                                imageVector = SmartKeyIcons.PushPin,
                                                 contentDescription = "مثبّت",
                                                 tint = Color.White,
                                                 modifier = Modifier.size(11.dp)
@@ -2812,7 +2779,7 @@ fun ClipboardPanel(
                                                 .clickable { onTogglePin(entry.id) }
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.PushPin,
+                                                imageVector = SmartKeyIcons.PushPin,
                                                 contentDescription = if (entry.isPinned) "إلغاء التثبيت" else "تثبيت",
                                                 tint = if (entry.isPinned) palette.accentBlue else Color.White,
                                                 modifier = Modifier.size(12.dp)
@@ -2883,7 +2850,7 @@ fun ClipboardPanel(
                                             }
                                             if (entry.isPinned) {
                                                 Icon(
-                                                    imageVector = Icons.Default.PushPin,
+                                                    imageVector = SmartKeyIcons.PushPin,
                                                     contentDescription = "مثبّت",
                                                     tint = palette.accentBlue,
                                                     modifier = Modifier.size(11.dp)
@@ -2965,7 +2932,7 @@ fun ClipboardPanel(
                                                 .clickable { onTogglePin(entry.id) }
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.PushPin,
+                                                imageVector = SmartKeyIcons.PushPin,
                                                 contentDescription = if (entry.isPinned) "إلغاء التثبيت" else "تثبيت",
                                                 tint = if (entry.isPinned) palette.accentBlue else palette.keyHintText,
                                                 modifier = Modifier.size(12.dp)
@@ -3050,7 +3017,7 @@ fun ClipboardPanel(
                                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                                 ) {
-                                                    Icon(Icons.Default.ContentCopy, contentDescription = "نسخ", tint = Color.White, modifier = Modifier.size(12.dp))
+                                                    Icon(SmartKeyIcons.ContentCopy, contentDescription = "نسخ", tint = Color.White, modifier = Modifier.size(12.dp))
                                                     Text("نسخ", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
@@ -3072,7 +3039,7 @@ fun ClipboardPanel(
                                                             onTogglePin(entry.id)
                                                         }
                                                 ) {
-                                                    Icon(Icons.Default.PushPin, contentDescription = "تثبيت", tint = Color.White, modifier = Modifier.size(13.dp))
+                                                    Icon(SmartKeyIcons.PushPin, contentDescription = "تثبيت", tint = Color.White, modifier = Modifier.size(13.dp))
                                                 }
                                                 Box(
                                                     contentAlignment = Alignment.Center,
@@ -3222,10 +3189,10 @@ fun HandwritingPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onSpace, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.SpaceBar, contentDescription = "Space", tint = palette.keyText, modifier = Modifier.size(18.dp))
+                Icon(SmartKeyIcons.SpaceBar, contentDescription = "Space", tint = palette.keyText, modifier = Modifier.size(18.dp))
             }
             OutlinedButton(onClick = onBackspace) {
-                Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace", tint = palette.keyText, modifier = Modifier.size(18.dp))
+                Icon(SmartKeyIcons.Backspace, contentDescription = "Backspace", tint = palette.keyText, modifier = Modifier.size(18.dp))
             }
             Button(
                 enabled = strokes.isNotEmpty(),
@@ -3295,7 +3262,7 @@ fun QuickFillSnippetsPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.VpnKey, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(18.dp))
+                Icon(SmartKeyIcons.VpnKey, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Quick Fill (Saved phrases)", color = palette.keyText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }

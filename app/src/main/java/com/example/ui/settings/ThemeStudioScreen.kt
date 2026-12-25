@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -61,6 +59,7 @@ import com.example.ui.keyboard.resolveKeyboardPalette
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyShapeStyle
 import com.example.ui.theme.KeyboardPalette
+import com.example.ui.theme.SmartKeyIcons
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -158,7 +157,7 @@ fun ThemeStudioScreen(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        Icons.Default.DarkMode,
+                                        SmartKeyIcons.DarkMode,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = if (isDarkActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -210,7 +209,7 @@ fun ThemeStudioScreen(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        Icons.Default.LightMode,
+                                        SmartKeyIcons.LightMode,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = if (isLightActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface

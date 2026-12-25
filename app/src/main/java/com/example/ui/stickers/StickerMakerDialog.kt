@@ -28,10 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +72,7 @@ import com.example.data.StickerCutoutMode
 import com.example.data.StickerRepository
 import kotlinx.coroutines.launch
 import java.io.File
+import com.example.ui.theme.SmartKeyIcons
 
 @Composable
 fun StickerMakerDialog(
@@ -178,7 +177,7 @@ fun StickerMakerDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
+                                    imageVector = SmartKeyIcons.AutoAwesome,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(20.dp)
@@ -397,7 +396,7 @@ fun StickerMakerDialog(
                                 .weight(1f)
                                 .testTag("sticker_pick_multiple")
                         ) {
-                            Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(SmartKeyIcons.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("استيراد عدة صور", fontSize = 12.sp)
                         }

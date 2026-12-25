@@ -30,10 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -77,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.KeyboardSettings
 import kotlin.math.roundToInt
+import com.example.ui.theme.SmartKeyIcons
 
 private enum class CustomColorTarget(val labelAr: String) {
     BACKGROUND("لون خلفية الكيبورد"),
@@ -642,7 +639,7 @@ private fun SpecialSamsungLivePreview(
                 Box(Modifier.width(1.dp).height(12.dp).background(hintIcon.copy(alpha = 0.4f)))
                 Box(Modifier.width(1.dp).height(12.dp).background(hintIcon.copy(alpha = 0.4f)))
             }
-            Icon(Icons.Default.ContentPaste, contentDescription = null, tint = hintIcon, modifier = Modifier.size(16.dp))
+            Icon(SmartKeyIcons.ContentPaste, contentDescription = null, tint = hintIcon, modifier = Modifier.size(16.dp))
         }
 
         rows.forEachIndexed { rowIdx, letters ->
@@ -680,7 +677,7 @@ private fun SpecialSamsungLivePreview(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.AutoMirrored.Filled.Backspace,
+                                SmartKeyIcons.Backspace,
                                 contentDescription = null,
                                 tint = specialText,
                                 modifier = Modifier.size(14.dp)
@@ -713,7 +710,7 @@ private fun SpecialSamsungLivePreview(
                 modifier = Modifier.weight(1f).height(30.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Language, contentDescription = null, tint = specialText, modifier = Modifier.size(14.dp))
+                    Icon(SmartKeyIcons.Language, contentDescription = null, tint = specialText, modifier = Modifier.size(14.dp))
                 }
             }
             Surface(
@@ -733,7 +730,7 @@ private fun SpecialSamsungLivePreview(
                 modifier = Modifier.weight(1.5f).height(30.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
+                    Icon(SmartKeyIcons.KeyboardReturn, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
                 }
             }
         }

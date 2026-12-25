@@ -35,16 +35,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,6 +93,7 @@ import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyboardKeycapFont
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.example.ui.theme.SmartKeyIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -547,7 +543,7 @@ fun FontSizeSettingsScreen(
                                 )
                             }
                             Icon(
-                                imageVector = if (customEmojiState is IosEmojiFontState.Ready) Icons.Default.CheckCircle else Icons.Default.VerifiedUser,
+                                imageVector = if (customEmojiState is IosEmojiFontState.Ready) Icons.Default.CheckCircle else SmartKeyIcons.VerifiedUser,
                                 contentDescription = "خط آمن",
                                 tint = if (customEmojiState is IosEmojiFontState.Ready) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary
                             )
@@ -570,7 +566,7 @@ fun FontSizeSettingsScreen(
                                         onClick = { emojiTtfPicker.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent()) },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("تغيير .ttf", fontSize = 12.sp)
                                     }
@@ -588,7 +584,7 @@ fun FontSizeSettingsScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("اختيار ملف .ttf من التنزيلات", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -622,7 +618,7 @@ fun FontSizeSettingsScreen(
                                 )
                             }
                             Icon(
-                                imageVector = if (iosTypoState is IosTypographyFontState.Ready) Icons.Default.CheckCircle else Icons.Default.VerifiedUser,
+                                imageVector = if (iosTypoState is IosTypographyFontState.Ready) Icons.Default.CheckCircle else SmartKeyIcons.VerifiedUser,
                                 contentDescription = "خط آمن",
                                 tint = if (iosTypoState is IosTypographyFontState.Ready) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary
                             )
@@ -691,7 +687,7 @@ fun FontSizeSettingsScreen(
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(SmartKeyIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("حفظ .ttf للتطبيقات", fontSize = 12.sp)
                                     }
@@ -722,7 +718,7 @@ fun FontSizeSettingsScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(SmartKeyIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("تحميل حزمة SF Arabic & SF Pro الحقيقية", fontSize = 12.sp)
                                 }
@@ -1126,7 +1122,7 @@ private fun AiVerificationBridgeCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
-                            imageVector = Icons.Default.VerifiedUser,
+                            imageVector = SmartKeyIcons.VerifiedUser,
                             contentDescription = "App Check",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -1186,7 +1182,7 @@ private fun AiVerificationBridgeCard(
                                         Toast.makeText(context, "تم نسخ التوكن", Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy token", modifier = Modifier.size(18.dp))
+                                    Icon(SmartKeyIcons.ContentCopy, contentDescription = "Copy token", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -1287,7 +1283,7 @@ private fun AiVerificationBridgeCard(
                         Spacer(Modifier.width(8.dp))
                         Text("جاري اختبار الاتصال...", fontSize = 13.sp)
                     } else {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(SmartKeyIcons.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("اختبار اتصال الذكاء الاصطناعي", fontSize = 13.sp)
                     }
@@ -1343,7 +1339,7 @@ fun CreativeStudioScreen(
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(SmartKeyIcons.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Text("AI Emoji Pair Studio", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         }

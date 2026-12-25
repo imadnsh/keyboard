@@ -35,16 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -85,6 +77,7 @@ import com.example.data.OutputFontStyle
 import com.example.ui.theme.KeyboardKeycapFont
 import com.example.ui.theme.KeyboardPalette
 import kotlinx.coroutines.launch
+import com.example.ui.theme.SmartKeyIcons
 
 @Composable
 fun FontChangerPanel(
@@ -131,7 +124,7 @@ fun FontChangerPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.FontDownload,
+                    imageVector = SmartKeyIcons.FontDownload,
                     contentDescription = null,
                     tint = palette.accentBlue,
                     modifier = Modifier.size(16.dp)
@@ -312,7 +305,7 @@ fun FontChangerPanel(
                                 }
                                 is IosTypographyFontState.Ready -> {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(12.dp))
+                                        Icon(SmartKeyIcons.VerifiedUser, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(12.dp))
                                         Text(
                                             text = "حزمة SF الحقيقية جاهزة وآمنة ✓",
                                             color = Color(0xFF16A34A),
@@ -346,7 +339,7 @@ fun FontChangerPanel(
                                             horizontalArrangement = Arrangement.Center,
                                             modifier = Modifier.padding(horizontal = 8.dp)
                                         ) {
-                                            Icon(Icons.Default.Download, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(13.dp))
+                                            Icon(SmartKeyIcons.Download, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.width(5.dp))
                                             Text(
                                                 text = if (st is IosTypographyFontState.Error) "${st.message} • إعادة" else "تحميل حزمة SF Arabic & SF Pro",
@@ -617,7 +610,7 @@ fun VoiceDictationPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.Language, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
+                    Icon(SmartKeyIcons.Language, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (activeLanguage == KeyboardLanguage.ARABIC) {
@@ -633,7 +626,7 @@ fun VoiceDictationPanel(
             }
 
             TextButton(onClick = onCloseToAlpha) {
-                Icon(Icons.Default.Keyboard, contentDescription = null, tint = palette.keyText, modifier = Modifier.size(18.dp))
+                Icon(SmartKeyIcons.Keyboard, contentDescription = null, tint = palette.keyText, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Keyboard", color = palette.keyText, fontSize = 12.sp)
             }
@@ -659,7 +652,7 @@ fun VoiceDictationPanel(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                        imageVector = if (isListening) SmartKeyIcons.Stop else SmartKeyIcons.Mic,
                         contentDescription = if (isListening) "Stop listening" else "Start listening",
                         tint = Color.White,
                         modifier = Modifier.size(32.dp)
@@ -780,7 +773,7 @@ fun ResizeKeyboardOverlay(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.DragHandle,
+                    imageVector = SmartKeyIcons.DragHandle,
                     contentDescription = "Drag up or down to resize keyboard height",
                     tint = palette.accentBlue,
                     modifier = Modifier.size(20.dp)

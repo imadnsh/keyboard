@@ -27,18 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,6 +81,7 @@ import com.example.ui.theme.KeyboardKeycapFont
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.example.ui.theme.SmartKeyIcons
 
 private enum class IosColorTarget(val labelAr: String) {
     BACKGROUND("لون خلفية الكيبورد"),
@@ -394,7 +386,7 @@ fun SpecialIosThemeSettingsScreen(
                                     )
                                 }
                                 Icon(
-                                    imageVector = if (fontState is IosEmojiFontState.Ready) Icons.Default.CheckCircle else Icons.Default.VerifiedUser,
+                                    imageVector = if (fontState is IosEmojiFontState.Ready) Icons.Default.CheckCircle else SmartKeyIcons.VerifiedUser,
                                     contentDescription = "ملف آمن",
                                     tint = if (fontState is IosEmojiFontState.Ready) Color(0xFF16A34A) else Color(0xFF0A84FF),
                                     modifier = Modifier.size(22.dp)
@@ -453,7 +445,7 @@ fun SpecialIosThemeSettingsScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text(
                                                 text = String.format(Locale.US, "%s (%.1f MB)", cand.name, cand.sizeMb),
@@ -478,7 +470,7 @@ fun SpecialIosThemeSettingsScreen(
                                             .fillMaxWidth()
                                             .testTag("download_ios_emoji_font_btn")
                                     ) {
-                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("اختيار ملف .ttf من التنزيلات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -520,7 +512,7 @@ fun SpecialIosThemeSettingsScreen(
                                                 modifier = Modifier.weight(1f),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("تغيير ملف .ttf", fontSize = 12.sp)
                                             }
@@ -549,7 +541,7 @@ fun SpecialIosThemeSettingsScreen(
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(SmartKeyIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("اختيار ملف .ttf آخر", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -591,7 +583,7 @@ fun SpecialIosThemeSettingsScreen(
                                     )
                                 }
                                 Icon(
-                                    imageVector = if (typoState is IosTypographyFontState.Ready) Icons.Default.CheckCircle else Icons.Default.VerifiedUser,
+                                    imageVector = if (typoState is IosTypographyFontState.Ready) Icons.Default.CheckCircle else SmartKeyIcons.VerifiedUser,
                                     contentDescription = "خط آمن",
                                     tint = if (typoState is IosTypographyFontState.Ready) Color(0xFF16A34A) else Color(0xFF0A84FF),
                                     modifier = Modifier.size(22.dp)
@@ -678,7 +670,7 @@ fun SpecialIosThemeSettingsScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(SmartKeyIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text("حفظ TTF للسامسونج", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -727,7 +719,7 @@ fun SpecialIosThemeSettingsScreen(
                                             .fillMaxWidth()
                                             .testTag("download_ios_typography_btn")
                                     ) {
-                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(SmartKeyIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("تحميل وتفعيل خط الآيفون (SF Pro + SF Arabic)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -1166,7 +1158,7 @@ private fun IosKeyboardPreviewCard(
                     Box(Modifier.width(1.dp).height(14.dp).background(iconTint.copy(alpha = 0.35f)))
                     Box(Modifier.width(1.dp).height(14.dp).background(iconTint.copy(alpha = 0.35f)))
                 }
-                Icon(Icons.Default.ContentPaste, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+                Icon(SmartKeyIcons.ContentPaste, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
             }
         }
 
@@ -1217,7 +1209,7 @@ private fun IosKeyboardPreviewCard(
                                 .clip(RoundedCornerShape(radius))
                                 .background(specialKeyColor.copy(alpha = keyAlpha.coerceIn(0.25f, 1f)))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null, tint = specialText, modifier = Modifier.size(14.dp))
+                            Icon(SmartKeyIcons.Backspace, contentDescription = null, tint = specialText, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -1247,13 +1239,13 @@ private fun IosKeyboardPreviewCard(
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Icon(
-                        Icons.Default.SentimentSatisfiedAlt,
+                        SmartKeyIcons.SentimentSatisfiedAlt,
                         contentDescription = null,
                         tint = specialText,
                         modifier = Modifier.size(15.dp).align(Alignment.Center)
                     )
                     Icon(
-                        Icons.Default.Mic,
+                        SmartKeyIcons.Mic,
                         contentDescription = null,
                         tint = specialText.copy(alpha = 0.72f),
                         modifier = Modifier.size(8.dp).align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 1.dp)
@@ -1267,7 +1259,7 @@ private fun IosKeyboardPreviewCard(
                 radiusDp = radius.value,
                 modifier = Modifier.weight(0.95f)
             ) {
-                Icon(Icons.Default.Language, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
+                Icon(SmartKeyIcons.Language, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
             }
             IosKeyBox(
                 text = if (isArabic) "مسافة" else "space",
@@ -1294,7 +1286,7 @@ private fun IosKeyboardPreviewCard(
                 radiusDp = radius.value,
                 modifier = Modifier.weight(1.3f)
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
+                Icon(SmartKeyIcons.KeyboardReturn, contentDescription = null, tint = specialText, modifier = Modifier.size(15.dp))
             }
         }
     }

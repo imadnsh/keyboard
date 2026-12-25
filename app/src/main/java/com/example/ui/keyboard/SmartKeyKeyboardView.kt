@@ -41,46 +41,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
-import androidx.compose.material.icons.automirrored.filled.KeyboardTab
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardCapslock
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -206,6 +178,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.example.ui.theme.SmartKeyIcons
 
 fun paletteForTheme(theme: KeyboardThemeMode): KeyboardPalette = when (theme) {
     KeyboardThemeMode.LIQUID_BLUR -> LiquidBlurPalette
@@ -1331,7 +1304,7 @@ fun SmartKeyKeyboardView(
                                 modifier = Modifier.testTag("ime_voice_button")
                             ) {
                                 Icon(
-                                    imageVector = if (voiceListening) Icons.Default.Stop else Icons.Default.Mic,
+                                    imageVector = if (voiceListening) SmartKeyIcons.Stop else SmartKeyIcons.Mic,
                                     contentDescription = "Voice input",
                                     tint = if (voiceListening) palette.accentBlue else palette.toolbarIconTint,
                                     modifier = Modifier.size(20.dp)
@@ -1730,7 +1703,7 @@ private fun MorphingKeyboardTopBar(
                         horizontalArrangement = Arrangement.Center,
                         modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.Mic, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
+                        Icon(SmartKeyIcons.Mic, contentDescription = null, tint = palette.accentBlue, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (voiceError == "NO_MIC_PERM") "اضغط هنا لتفعيل إذن الميكروفون" else voiceError.orEmpty(),
@@ -1744,7 +1717,7 @@ private fun MorphingKeyboardTopBar(
                 }
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onOverflowToggle) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = "More tools", tint = palette.toolbarIconTint)
+                    Icon(SmartKeyIcons.MoreHoriz, contentDescription = "More tools", tint = palette.toolbarIconTint)
                 }
             }
 
@@ -1878,7 +1851,7 @@ private fun MorphingKeyboardTopBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.Mic,
+                                imageVector = SmartKeyIcons.Mic,
                                 contentDescription = "Voice input",
                                 tint = palette.toolbarIconTint,
                                 modifier = Modifier.size(18.dp)
@@ -1899,7 +1872,7 @@ private fun MorphingKeyboardTopBar(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.MoreHoriz,
+                            imageVector = SmartKeyIcons.MoreHoriz,
                             contentDescription = "More tools",
                             tint = palette.toolbarIconTint,
                             modifier = Modifier.size(22.dp)
@@ -1962,7 +1935,7 @@ private fun MorphingKeyboardTopBar(
                             .testTag("ios_topbar_clipboard")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ContentPaste,
+                            imageVector = SmartKeyIcons.ContentPaste,
                             contentDescription = "Clipboard",
                             tint = if (activePanel == KeyboardPanel.CLIPBOARD) palette.accentBlue else palette.toolbarIconTint,
                             modifier = Modifier.size(19.dp)
@@ -2095,7 +2068,7 @@ private fun MorphingKeyboardTopBar(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Mic,
+                                    imageVector = SmartKeyIcons.Mic,
                                     contentDescription = "Voice typing",
                                     tint = palette.toolbarIconTint,
                                     modifier = Modifier.size(19.dp)
@@ -2115,7 +2088,7 @@ private fun MorphingKeyboardTopBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.MoreHoriz,
+                                imageVector = SmartKeyIcons.MoreHoriz,
                                 contentDescription = "More keyboard options",
                                 tint = if (activePanel == KeyboardPanel.OVERFLOW) palette.accentBlue else palette.toolbarIconTint,
                                 modifier = Modifier.size(22.dp)
@@ -2206,7 +2179,7 @@ private fun GlowingNudgePill(
 ) {
     val (icon, labelText, testTagName) = when (nudge) {
         is NowNudgeSuggestion.PasteClip -> Triple(
-            Icons.Default.ContentPaste,
+            SmartKeyIcons.ContentPaste,
             nudge.entry.text.replace('\n', ' ').trim(),
             "nudge_paste_pill"
         )
@@ -2216,13 +2189,13 @@ private fun GlowingNudgePill(
                 PersonalFieldKind.EMAIL -> Icons.Default.Email
                 PersonalFieldKind.PHONE -> Icons.Default.Phone
                 PersonalFieldKind.ADDRESS -> Icons.Default.LocationOn
-                PersonalFieldKind.PASSPORT -> Icons.Default.Badge
+                PersonalFieldKind.PASSPORT -> SmartKeyIcons.Badge
             }
             Triple(fieldIcon, nudge.displayValue, "nudge_personal_${nudge.kind.name.lowercase()}")
         }
         is NowNudgeSuggestion.OpenMaps -> Triple(Icons.Default.LocationOn, nudge.label, "nudge_maps_pill")
-        is NowNudgeSuggestion.AddCalendarEvent -> Triple(Icons.Default.Event, nudge.label, "nudge_calendar_pill")
-        is NowNudgeSuggestion.OpenUrl -> Triple(Icons.Default.OpenInNew, nudge.label, "nudge_url_pill")
+        is NowNudgeSuggestion.AddCalendarEvent -> Triple(SmartKeyIcons.Event, nudge.label, "nudge_calendar_pill")
+        is NowNudgeSuggestion.OpenUrl -> Triple(SmartKeyIcons.OpenInNew, nudge.label, "nudge_url_pill")
     }
 
     val imagePath = (nudge as? NowNudgeSuggestion.PasteClip)?.entry?.imagePath
@@ -2359,7 +2332,7 @@ private fun ThemeVoiceStatusStrip(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Default.Stop,
+                    imageVector = SmartKeyIcons.Stop,
                     contentDescription = "Stop voice typing",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
@@ -2436,23 +2409,23 @@ private fun ThemeVoiceStatusStrip(
 }
 
 private fun toolbarIconFor(action: ToolbarAction): ImageVector = when (action) {
-    ToolbarAction.WRITING_ASSIST -> Icons.Default.AutoAwesome
-    ToolbarAction.AUTO_PILOT -> Icons.Default.FlightTakeoff
-    ToolbarAction.CRAZY_AUTO_PILOT -> Icons.Default.LocalFireDepartment
-    ToolbarAction.EMOJI -> Icons.Default.EmojiEmotions
-    ToolbarAction.TRANSLATE -> Icons.Default.Translate
-    ToolbarAction.CLIPBOARD -> Icons.Default.ContentPaste
+    ToolbarAction.WRITING_ASSIST -> SmartKeyIcons.AutoAwesome
+    ToolbarAction.AUTO_PILOT -> SmartKeyIcons.FlightTakeoff
+    ToolbarAction.CRAZY_AUTO_PILOT -> SmartKeyIcons.LocalFireDepartment
+    ToolbarAction.EMOJI -> SmartKeyIcons.EmojiEmotions
+    ToolbarAction.TRANSLATE -> SmartKeyIcons.Translate
+    ToolbarAction.CLIPBOARD -> SmartKeyIcons.ContentPaste
     ToolbarAction.SETTINGS -> Icons.Default.Settings
-    ToolbarAction.HANDWRITING -> Icons.Default.Draw
-    ToolbarAction.ONE_HANDED -> Icons.Default.PhoneAndroid
-    ToolbarAction.MODE -> Icons.Default.Layers
-    ToolbarAction.PASS_SNIPPETS -> Icons.Default.VpnKey
-    ToolbarAction.TEXT_EDIT -> Icons.Default.TextFields
-    ToolbarAction.NUMBER_PAD -> Icons.Default.Dialpad
-    ToolbarAction.VOICE_INPUT -> Icons.Default.Mic
-    ToolbarAction.STICKERS -> Icons.Default.AutoAwesome
-    ToolbarAction.FONTS -> Icons.Default.FontDownload
-    ToolbarAction.RESIZE -> Icons.Default.AspectRatio
+    ToolbarAction.HANDWRITING -> SmartKeyIcons.Draw
+    ToolbarAction.ONE_HANDED -> SmartKeyIcons.PhoneAndroid
+    ToolbarAction.MODE -> SmartKeyIcons.Layers
+    ToolbarAction.PASS_SNIPPETS -> SmartKeyIcons.VpnKey
+    ToolbarAction.TEXT_EDIT -> SmartKeyIcons.TextFields
+    ToolbarAction.NUMBER_PAD -> SmartKeyIcons.Dialpad
+    ToolbarAction.VOICE_INPUT -> SmartKeyIcons.Mic
+    ToolbarAction.STICKERS -> SmartKeyIcons.AutoAwesome
+    ToolbarAction.FONTS -> SmartKeyIcons.FontDownload
+    ToolbarAction.RESIZE -> SmartKeyIcons.AspectRatio
 }
 
 @Composable
@@ -2489,25 +2462,32 @@ private fun KeysGridArea(
     onDismissAltPopup: () -> Unit = {}
 ) {
     val isSymbols = panel == KeyboardPanel.SYMBOLS_1 || panel == KeyboardPanel.SYMBOLS_2
-    val rows = when (panel) {
-        KeyboardPanel.SYMBOLS_1 -> KeyboardLayouts.symbolsPage(1, settings.activeLanguage)
-        KeyboardPanel.SYMBOLS_2 -> KeyboardLayouts.symbolsPage(2, settings.activeLanguage)
-        else -> KeyboardLayouts.alphaRows(
-            language = settings.activeLanguage,
-            englishLayout = settings.englishLayout,
-            arabicShifted = arabicShift
-        )
+    val rows = remember(panel, settings.activeLanguage, settings.englishLayout, arabicShift) {
+        when (panel) {
+            KeyboardPanel.SYMBOLS_1 -> KeyboardLayouts.symbolsPage(1, settings.activeLanguage)
+            KeyboardPanel.SYMBOLS_2 -> KeyboardLayouts.symbolsPage(2, settings.activeLanguage)
+            else -> KeyboardLayouts.alphaRows(
+                language = settings.activeLanguage,
+                englishLayout = settings.englishLayout,
+                arabicShifted = arabicShift
+            )
+        }
     }
 
     val isIosMode = settings.iosSpecialEnabled
     val showDualLang = settings.englishEnabled && settings.arabicEnabled
-    val bottomRow = KeyboardLayouts.bottomRow(
-        language = settings.activeLanguage,
-        isSymbols = isSymbols,
-        showLanguageSwitch = showDualLang,
-        customSymbols = settings.customSymbols,
-        isIosMode = isIosMode
-    )
+    val bottomRow = remember(settings.activeLanguage, isSymbols, showDualLang, settings.customSymbols, isIosMode) {
+        KeyboardLayouts.bottomRow(
+            language = settings.activeLanguage,
+            isSymbols = isSymbols,
+            showLanguageSwitch = showDualLang,
+            customSymbols = settings.customSymbols,
+            isIosMode = isIosMode
+        )
+    }
+    val numberRow = remember(settings.activeLanguage) {
+        KeyboardLayouts.numberRowFor(settings.activeLanguage)
+    }
 
     val effectiveHeightScale = if (isIosMode) settings.iosHeightScale else settings.heightScale
     val keyHeight: Dp = (46f * effectiveHeightScale).dp
@@ -2560,7 +2540,7 @@ private fun KeysGridArea(
         ) {
             if (showNumRow) {
                 KeyRow(
-                    keys = KeyboardLayouts.numberRowFor(settings.activeLanguage),
+                    keys = numberRow,
                     palette = palette,
                     keyShapeStyle = keyShapeStyle,
                     keycapFont = effectiveKeycapFont,
@@ -2733,7 +2713,7 @@ private fun OneHandedSideStrip(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onExpand) {
-            Icon(Icons.Default.OpenInFull, contentDescription = "Full width keyboard", tint = palette.toolbarIconTint)
+            Icon(SmartKeyIcons.OpenInFull, contentDescription = "Full width keyboard", tint = palette.toolbarIconTint)
         }
         IconButton(onClick = onFlipSide) {
             Icon(
@@ -3245,9 +3225,9 @@ private fun KeyboardKeyButton(
                         KeyType.SHIFT -> {
                             val active = if (isArabic) arabicShift else shiftState != ShiftState.OFF
                             val icon = if (!isArabic && shiftState == ShiftState.CAPS_LOCK) {
-                                Icons.Default.KeyboardCapslock
+                                SmartKeyIcons.KeyboardCapslock
                             } else {
-                                Icons.Default.ArrowUpward
+                                SmartKeyIcons.ArrowUpward
                             }
                             Icon(
                                 imageVector = icon,
@@ -3258,14 +3238,14 @@ private fun KeyboardKeyButton(
                         }
 
                         KeyType.BACKSPACE -> Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Backspace,
+                            imageVector = SmartKeyIcons.Backspace,
                             contentDescription = "Backspace",
                             tint = palette.keyText,
                             modifier = Modifier.size(20.dp)
                         )
 
                         KeyType.LANGUAGE -> Icon(
-                            imageVector = Icons.Default.Language,
+                            imageVector = SmartKeyIcons.Language,
                             contentDescription = "Switch language",
                             tint = palette.keyText,
                             modifier = Modifier.size(20.dp)
@@ -3273,14 +3253,14 @@ private fun KeyboardKeyButton(
 
                         KeyType.EMOJI -> Box(modifier = Modifier.fillMaxSize()) {
                             Icon(
-                                imageVector = Icons.Default.SentimentSatisfiedAlt,
+                                imageVector = SmartKeyIcons.SentimentSatisfiedAlt,
                                 contentDescription = "Emoji",
                                 tint = palette.keyText,
                                 modifier = Modifier.size(20.dp).align(Alignment.Center)
                             )
                             if (showEmojiMicBadge) {
                                 Icon(
-                                    imageVector = Icons.Default.Mic,
+                                    imageVector = SmartKeyIcons.Mic,
                                     contentDescription = "Hold for voice input",
                                     tint = palette.keyHintText,
                                     modifier = Modifier
@@ -3318,10 +3298,10 @@ private fun KeyboardKeyButton(
                                     KeyboardEnterAction.GO -> Icons.AutoMirrored.Filled.ArrowForward
                                     KeyboardEnterAction.SEARCH -> Icons.Default.Search
                                     KeyboardEnterAction.SEND -> Icons.AutoMirrored.Filled.Send
-                                    KeyboardEnterAction.NEXT -> Icons.AutoMirrored.Filled.KeyboardTab
+                                    KeyboardEnterAction.NEXT -> SmartKeyIcons.KeyboardTab
                                     KeyboardEnterAction.PREVIOUS -> Icons.AutoMirrored.Filled.ArrowBack
                                     KeyboardEnterAction.DONE -> Icons.Default.Check
-                                    KeyboardEnterAction.RETURN -> Icons.AutoMirrored.Filled.KeyboardReturn
+                                    KeyboardEnterAction.RETURN -> SmartKeyIcons.KeyboardReturn
                                 }
                                 val desc = when (enterAction) {
                                     KeyboardEnterAction.GO -> "Go"
