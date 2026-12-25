@@ -1,13 +1,14 @@
 package com.example.ui.settings
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -82,6 +83,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.data.IosEmojiFontManager
+import com.example.data.IosEmojiFontState
 import com.example.data.IosTypographyFontManager
 import com.example.data.IosTypographyFontState
 import com.example.data.KeyboardMode
@@ -90,12 +93,9 @@ import com.example.data.KeyboardThemeMode
 import com.example.data.OneHandedSide
 import com.example.data.OutputFontStyle
 import com.example.data.SwipeControlMode
-import com.example.firebase.AppCheckBridgeStatus
 import com.example.ui.keyboard.EmojiGlyph
-import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyboardKeycapFont
-import com.example.viewmodel.AiTestUiState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -493,13 +493,110 @@ fun FontSizeSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val iosTypoState by IosTypographyFontManager.state.collectAsState()
+    val customEmojiState by IosEmojiFontManager.state.collectAsState()
+
+    val emojiTtfPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            scope.launch {
+                val ok = IosEmojiFontManager.importFontFromUri(context, uri)
+                if (ok) {
+                    onUpdateSettings {
+                        it.copy(
+                            iosEmojiFontEnabled = true,
+                            emojiStyleOverride = EmojiVisualStyle.IOS_GLOSSY
+                        )
+                    }
+                    Toast.makeText(context, "تم استيراد وتفعيل ملف .ttf بنجاح ✓", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
+        IosEmojiFontManager.ensureLoaded(context)
         IosTypographyFontManager.ensureLoaded(context)
     }
 
     SettingsSubScaffold("Fonts & Size", onBack) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                SectionLabel("ملف إيموجي مخصّص (.ttf من التنزيلات)")
+                SettingsGroupCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "استيراد أي خط إيموجي .ttf من التنزيلات",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "نزّل أي ملف .ttf من مصدر تثق به ثم اختره ليتم فحصه وتفعيله محلياً",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (customEmojiState is IosEmojiFontState.Ready) Icons.Default.CheckCircle else Icons.Default.VerifiedUser,
+                                contentDescription = "خط آمن",
+                                tint = if (customEmojiState is IosEmojiFontState.Ready) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        when (val st = customEmojiState) {
+                            is IosEmojiFontState.Importing -> {
+                                LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
+                                Text("جاري استيراد ${st.fileName}...", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                            is IosEmojiFontState.Ready -> {
+                                Text(
+                                    text = String.format(Locale.US, "مفعّل: %s (%.1f MB) ✓", st.fileName, st.sizeMb),
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF16A34A),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { emojiTtfPicker.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent()) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("تغيير .ttf", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { IosEmojiFontManager.deleteFont(context) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "حذف الخط", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            else -> {
+                                if (st is IosEmojiFontState.Error) {
+                                    Text(st.message, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error)
+                                }
+                                Button(
+                                    onClick = { emojiTtfPicker.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent()) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("اختيار ملف .ttf من التنزيلات", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 SectionLabel("خط الآيفون (SF Pro & SF Arabic)")
                 SettingsGroupCard {
@@ -828,245 +925,9 @@ fun SwipeFeedbackSettingsScreen(
 }
 
 @Composable
-fun AiVerificationBridgeCard(
-    status: AppCheckBridgeStatus,
-    aiTestState: AiTestUiState,
-    onTestAiConnection: () -> Unit,
-    onApplyCustomToken: (String) -> Unit,
-    onResetToken: () -> Unit
-) {
-    val context = LocalContext.current
-    var tokenInput by remember(status.customToken) { mutableStateOf(status.customToken.orEmpty()) }
-    val activeToken = status.activeToken
-
-    fun copyTokenToClipboard(value: String) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("Firebase Debug Token", value))
-        Toast.makeText(context, "تم نسخ التوكن", Toast.LENGTH_SHORT).show()
-    }
-
-    SettingsGroupCard {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.VerifiedUser,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "جسر التحقق للذكاء الاصطناعي",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            Text(
-                text = "لعمل ميزات Gemini AI على هاتفك دون توقف، يمكنك نسخ رمز التحقق لجهازك وإضافته في Firebase Console تحت App Check -> Manage debug tokens، أو لصق رمز مسجّل أدناه والضغط على تطبيق.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
-
-            // Active mode & live Firebase App Check token display
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (!activeToken.isNullOrBlank()) {
-                    EmeraldMint.copy(alpha = 0.14f)
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (!activeToken.isNullOrBlank()) EmeraldMint.copy(alpha = 0.55f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (!activeToken.isNullOrBlank()) EmeraldMint else Color(0xFFF59E0B))
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "الوضع النشط: ${status.activeMode}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (!activeToken.isNullOrBlank()) {
-                            TextButton(
-                                onClick = { copyTokenToClipboard(activeToken) },
-                                modifier = Modifier.testTag("copy_active_debug_token")
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "نسخ التوكن", modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("نسخ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "رمز التحقق لجهازك (Debug Token):",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = activeToken ?: "جاري تهيئة رمز التحقق...",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = if (!activeToken.isNullOrBlank()) EmeraldMint else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(10.dp)
-                                    .testTag("active_runner_debug_token_text")
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Test Gemini AI Connection
-            Button(
-                onClick = onTestAiConnection,
-                enabled = aiTestState !is AiTestUiState.Testing,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("test_ai_connection_button")
-            ) {
-                if (aiTestState is AiTestUiState.Testing) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("جاري اختبار اتصال الذكاء الاصطناعي...")
-                } else {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("اختبار اتصال الذكاء الاصطناعي")
-                }
-            }
-
-            when (aiTestState) {
-                is AiTestUiState.Success -> Text(
-                    text = aiTestState.message,
-                    color = EmeraldMint,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                is AiTestUiState.Error -> Text(
-                    text = aiTestState.message,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 12.sp
-                )
-                else -> Unit
-            }
-
-            // Optional custom debug token override field
-            OutlinedTextField(
-                value = tokenInput,
-                onValueChange = { tokenInput = it },
-                label = { Text("رمز Debug اختياري", fontSize = 12.sp) },
-                placeholder = { Text("ألصق رمز Firebase Debug المسجّل", fontSize = 12.sp) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("custom_debug_token_input")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        val toCopy = tokenInput.ifBlank { activeToken.orEmpty() }
-                        if (toCopy.isNotBlank()) copyTokenToClipboard(toCopy)
-                    },
-                    enabled = tokenInput.isNotBlank() || !activeToken.isNullOrBlank(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("نسخ", fontSize = 12.sp)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        tokenInput = ""
-                        onResetToken()
-                    },
-                    modifier = Modifier.weight(1.2f)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("إعادة ضبط", fontSize = 12.sp)
-                }
-
-                Button(
-                    onClick = { onApplyCustomToken(tokenInput) },
-                    enabled = tokenInput.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("تطبيق", fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun WritingAssistSettingsScreen(
-    appCheckStatus: AppCheckBridgeStatus,
-    aiTestState: AiTestUiState,
     settings: KeyboardSettings = KeyboardSettings(),
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit = {},
-    onTestAiConnection: () -> Unit,
-    onApplyCustomToken: (String) -> Unit,
-    onResetToken: () -> Unit,
     onBack: () -> Unit
 ) {
     SettingsSubScaffold("Writing assist", onBack) {
@@ -1205,21 +1066,12 @@ fun WritingAssistSettingsScreen(
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Writing Assist & Auto Pilot", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Powered by Gemini via Firebase AI Logic. Neon & Helium assistants generate natural, instant contextual replies in English and Arabic.",
+                            "SmartKey Writing Assist helps rewrite, polish, summarise, and craft natural contextual replies in English and Arabic.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp
                         )
                     }
                 }
-            }
-            item {
-                AiVerificationBridgeCard(
-                    status = appCheckStatus,
-                    aiTestState = aiTestState,
-                    onTestAiConnection = onTestAiConnection,
-                    onApplyCustomToken = onApplyCustomToken,
-                    onResetToken = onResetToken
-                )
             }
         }
     }
@@ -1447,7 +1299,7 @@ fun PermissionsSettingsScreen(onBack: () -> Unit) {
             SettingsRowDivider()
             SettingsNavRow(
                 title = "Internet",
-                subtitle = "Used for Gemini AI Writing Assist, Live Translation & Handwriting recognition",
+                subtitle = "Used for Smart Writing Assist, Live Translation & Handwriting recognition",
                 onClick = {}
             )
             SettingsRowDivider()

@@ -254,7 +254,8 @@ class KeyboardAiAssistant {
     fun streamWritingAssist(
         text: String,
         style: WritingAssistStyle,
-        persona: String = "Neon"
+        persona: String = "Neon",
+        screenContext: String = ""
     ): Flow<AiUiState> = flow {
         emit(AiUiState.Loading)
         val personaNote = if (persona == "Helium") {
@@ -262,7 +263,10 @@ class KeyboardAiAssistant {
         } else {
             "Assistant style: thoughtful, natural, and polished."
         }
-        val prompt = "${style.instruction}\n$personaNote\n\nText:\n$text"
+        val contextBlock = if (screenContext.isNotBlank()) {
+            "\n\n[Visible Screen Context (for full situational understanding — reply naturally in the user's or screen's language when relevant)]\n$screenContext"
+        } else ""
+        val prompt = "${style.instruction}\n$personaNote$contextBlock\n\nTarget Text / Request:\n$text"
         val primary = if (persona == "Helium") fallbackModel else primaryModel
         val fallback = if (persona == "Helium") primaryModel else fallbackModel
         try {
@@ -388,7 +392,11 @@ class KeyboardAiAssistant {
         chaosLevel: Int,
         quickIntent: String,
         variationSalt: Int,
-        conversationContext: List<String> = emptyList()
+        conversationContext: List<String> = emptyList(),
+        appLabel: String = "",
+        chatTitle: String = "",
+        screenSummary: String = "",
+        userDraft: String = ""
     ): String {
         val personaLine = if (persona == "Helium") {
             "Persona: Helium — ultra-fast, punchy, razor-sharp, no filler."
@@ -405,26 +413,37 @@ class KeyboardAiAssistant {
         } else {
             "MODE: SMART AUTO PILOT ✈️. Calm, helpful, believable real-person text reply."
         }
+        val appHeaderLine = listOfNotNull(
+            appLabel.takeIf { it.isNotBlank() }?.let { "Active App: $it" },
+            chatTitle.takeIf { it.isNotBlank() }?.let { "Header / Contact / Page: $it" }
+        ).joinToString(" | ")
         val intentLine = if (quickIntent.isNotBlank()) "User intent/direction: $quickIntent." else ""
         val altLine = if (variationSalt > 0) "Give a fresh, completely different phrasing variation (#${variationSalt + 1})." else ""
         val threadBlock = if (conversationContext.isNotEmpty()) {
-            val formatted = conversationContext.takeLast(12).joinToString("\n")
-            "\nRecent conversation thread (for full context — who said what):\n$formatted\n"
+            val formatted = conversationContext.takeLast(14).joinToString("\n")
+            "\nRecent conversation thread (who said what):\n$formatted\n"
+        } else ""
+        val screenBlock = if (screenSummary.isNotBlank()) {
+            "\nVisible screen snapshot:\n${screenSummary.take(1800)}\n"
+        } else ""
+        val draftBlock = if (userDraft.isNotBlank()) {
+            "\nUser's partial text currently in the input box (continue, refine, or adapt if relevant):\n\"${userDraft.take(350)}\"\n"
         } else ""
 
         return """
             $personaLine
             $modeLine
+            ${if (appHeaderLine.isNotBlank()) appHeaderLine else ""}
             Vibe: ${vibe.promptDirective}
             Language/Dialect: ${dialect.directive}
             $intentLine
             $altLine
             Rules:
-            - Write ONLY the reply message itself (no quotes, no labels, no sender prefix, no explanation).
-            - Keep it natural for messaging apps (1-2 short sentences unless dramatic vibe calls for slightly more punch).
-            - Reply DIRECTLY to the specific target message below, using the conversation thread for context.
-            $threadBlock
-            Target message to reply to:
+            - Write ONLY the reply/text itself (no quotes, no labels, no sender prefix, no explanation).
+            - Understand whether the screen shows a chat conversation, email, social post/comment, or browser/search page, and respond naturally to fit that exact context.
+            - Keep it concise and natural (1-2 short sentences unless dramatic vibe calls for slightly more punch).
+            $screenBlock$threadBlock$draftBlock
+            Target message / screen focus to respond to:
             "$incomingMessage"
         """.trimIndent()
     }
@@ -438,7 +457,11 @@ class KeyboardAiAssistant {
         chaosLevel: Int = 2,
         quickIntent: String = "",
         variationSalt: Int = 0,
-        conversationContext: List<String> = emptyList()
+        conversationContext: List<String> = emptyList(),
+        appLabel: String = "",
+        chatTitle: String = "",
+        screenSummary: String = "",
+        userDraft: String = ""
     ): Flow<AutoPilotUiState> = flow {
         val trimmed = incomingMessage.trim().ifBlank { "مرحباً! كيف الحال؟" }
         emit(AutoPilotUiState.Scanning(isCrazy = isCrazy, vibe = vibe, sourceMessage = trimmed))
@@ -451,7 +474,11 @@ class KeyboardAiAssistant {
             chaosLevel = chaosLevel,
             quickIntent = quickIntent,
             variationSalt = variationSalt,
-            conversationContext = conversationContext
+            conversationContext = conversationContext,
+            appLabel = appLabel,
+            chatTitle = chatTitle,
+            screenSummary = screenSummary,
+            userDraft = userDraft
         )
         val primary = if (persona == "Helium" || (!isCrazy && vibe == AutoPilotVibe.SHORT)) fallbackModel else primaryModel
         val fallback = if (primary === fallbackModel) primaryModel else fallbackModel
@@ -542,7 +569,10 @@ class KeyboardAiAssistant {
 
     suspend fun generateSuggestedReplies(
         incomingMessage: String,
-        persona: String = "Neon"
+        persona: String = "Neon",
+        screenContext: String = "",
+        appLabel: String = "",
+        chatTitle: String = ""
     ): SuggestedRepliesUiState {
         return try {
             val toneHint = if (persona == "Helium") {
@@ -550,11 +580,18 @@ class KeyboardAiAssistant {
             } else {
                 "Make replies warm, natural, and varied (one short affirmative, one friendly/engaging, one polite/thoughtful)."
             }
+            val meta = listOfNotNull(
+                appLabel.takeIf { it.isNotBlank() }?.let { "App: $it" },
+                chatTitle.takeIf { it.isNotBlank() }?.let { "Contact/Title: $it" }
+            ).joinToString(" | ")
+            val ctxBlock = if (screenContext.isNotBlank()) {
+                "\nVisible screen/thread context:\n${screenContext.take(1500)}\n"
+            } else ""
             val primary = if (persona == "Helium") fallbackRepliesModel else primaryRepliesModel
             val fallback = if (persona == "Helium") primaryRepliesModel else fallbackRepliesModel
             val jsonString = runWithFallback(primary = primary, fallback = fallback) { model ->
                 model.generateContent(
-                    "Generate exactly 3 distinct, natural reply suggestions to this chat message in the SAME language (English or Arabic). $toneHint\n\nMessage:\n\"$incomingMessage\""
+                    "Generate exactly 3 distinct, natural reply suggestions to the message/content below in the SAME language/dialect (English or Arabic). $toneHint\n$meta$ctxBlock\nTarget message:\n\"$incomingMessage\""
                 ).text.orEmpty()
             }
             val obj = JSONObject(jsonString)

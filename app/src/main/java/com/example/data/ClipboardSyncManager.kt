@@ -108,7 +108,7 @@ object ClipboardSyncManager {
                         uri.toString().contains("images/media", ignoreCase = true)
                     )
 
-                if (uriLooksLikeImage && saveImages && uri != null) {
+                if (uri != null && uriLooksLikeImage && saveImages) {
                     // Retry once after short delay because Android/Samsung may notify before PNG flushes
                     var saved = saveUriImageToVault(appCtx, uri)
                     if (saved == null) {

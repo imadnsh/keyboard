@@ -180,6 +180,12 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
         ensureFirebaseInitialized(appCtx)
 
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val fbPrefs = appCtx.getSharedPreferences(
+            "$DEBUG_STORE_PREFIX$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+
         // Tier 1: Intent Extra Capture
         val intentToken = (
             intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
@@ -191,24 +197,24 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         if (intentToken != null) {
             customPrefs.edit().putString(RUNNER_TOKEN_PREF, intentToken).commit()
-            Log.d(TAG, "Captured debug token from Intent extra.")
+            fbPrefs.edit().putString(DEBUG_SECRET_KEY, intentToken).commit()
+            Log.d(TAG, "Captured and committed authoritative debug token from Intent extra.")
         }
 
         // Tier 2: Persistent Bridge Storage
         val customToken = customPrefs.getString(CUSTOM_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         val runnerToken = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
-        val persistenceKey = FirebaseApp.getInstance().persistenceKey
-        val fbPrefs = appCtx.getSharedPreferences(
-            "$DEBUG_STORE_PREFIX$persistenceKey",
-            Context.MODE_PRIVATE
-        )
         val fbStoredToken = fbPrefs.getString(DEBUG_SECRET_KEY, null)?.trim()?.takeIf { it.isNotBlank() }
 
-        // Find or generate active debug token
-        val effectiveDebugToken = customToken ?: runnerToken ?: fbStoredToken ?: run {
-            val generated = UUID.randomUUID().toString()
-            customPrefs.edit().putString(RUNNER_TOKEN_PREF, generated).commit()
-            generated
+        // In debug mode or whenever a runner intent token is present, prioritize it
+        val effectiveDebugToken = if (intentToken != null) {
+            intentToken
+        } else {
+            customToken ?: runnerToken ?: fbStoredToken ?: run {
+                val generated = UUID.randomUUID().toString()
+                customPrefs.edit().putString(RUNNER_TOKEN_PREF, generated).commit()
+                generated
+            }
         }
 
         val providerMode = customPrefs.getString(PROVIDER_MODE_PREF, "DEBUG")

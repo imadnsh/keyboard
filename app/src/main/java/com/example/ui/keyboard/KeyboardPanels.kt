@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
@@ -151,6 +152,7 @@ import com.example.data.KeyboardMode
 import com.example.data.KeyboardThemeMode
 import com.example.data.SavedSnippet
 import com.example.data.ToolbarAction
+import com.example.ime.DetectedChatMessage
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyboardPalette
 import kotlinx.coroutines.delay
@@ -945,6 +947,14 @@ fun WritingAssistPanel(
     isCrazyAutoPilot: Boolean = false,
     suggestedRepliesState: SuggestedRepliesUiState = SuggestedRepliesUiState.Idle,
     latestCopiedText: String = "",
+    detectedMessages: List<DetectedChatMessage> = emptyList(),
+    detectedAppLabel: String = "",
+    detectedChatTitle: String = "",
+    detectedScreenSummary: String = "",
+    detectedScreenSnippets: List<String> = emptyList(),
+    chatReaderConnected: Boolean = false,
+    onRefreshScreen: () -> Unit = {},
+    onEnableChatReader: () -> Unit = {},
     onSelectPersona: (String) -> Unit = {},
     onToggleCrazyAutoPilot: () -> Unit = {},
     onRunAutoPilot: () -> Unit = {},
@@ -961,8 +971,14 @@ fun WritingAssistPanel(
     var showComposerInput by remember { mutableStateOf(false) }
     var showRepliesSubmenu by remember { mutableStateOf(false) }
     var composerPrompt by remember { mutableStateOf("") }
-    var incomingReplyMessage by remember(latestCopiedText, sourceText) {
-        mutableStateOf(latestCopiedText.ifBlank { sourceText })
+    val latestDetectedReplyTarget = remember(detectedMessages, detectedScreenSnippets, latestCopiedText, sourceText) {
+        detectedMessages.lastOrNull { !it.isOutgoing }?.text
+            ?: detectedMessages.lastOrNull()?.text
+            ?: detectedScreenSnippets.firstOrNull { it.length >= 4 }
+            ?: latestCopiedText.ifBlank { sourceText }
+    }
+    var incomingReplyMessage by remember(latestDetectedReplyTarget) {
+        mutableStateOf(latestDetectedReplyTarget)
     }
     var lastSelectedStyle by remember { mutableStateOf(WritingAssistStyle.FIX_GRAMMAR) }
 
@@ -1111,7 +1127,73 @@ fun WritingAssistPanel(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            // Screen Context Awareness Strip (shows active app/chat/snippet or quick enable CTA)
+            val screenChipText = when {
+                !chatReaderConnected -> "تفعيل قراءة الشاشة لفهم السياق والردود الذكية"
+                detectedChatTitle.isNotBlank() && detectedAppLabel.isNotBlank() -> "$detectedAppLabel • $detectedChatTitle"
+                detectedMessages.isNotEmpty() -> {
+                    val last = detectedMessages.lastOrNull { !it.isOutgoing }?.text ?: detectedMessages.last().text
+                    val appPrefix = if (detectedAppLabel.isNotBlank()) "$detectedAppLabel: " else ""
+                    "$appPrefix\"${last.take(44)}\""
+                }
+                detectedScreenSnippets.isNotEmpty() -> {
+                    val appPrefix = if (detectedAppLabel.isNotBlank()) "$detectedAppLabel: " else "على الشاشة: "
+                    "$appPrefix${detectedScreenSnippets.first().take(46)}"
+                }
+                detectedAppLabel.isNotBlank() -> "يقرأ من $detectedAppLabel"
+                else -> "قارئ الشاشة جاهز — افتح أي محادثة أو صفحة"
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (chatReaderConnected) Color(0x3310B981) else Color(0x33F59E0B),
+                border = BorderStroke(
+                    0.75.dp,
+                    if (chatReaderConnected) Color(0xFF10B981).copy(alpha = 0.55f) else Color(0xFFFBBF24).copy(alpha = 0.65f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        if (chatReaderConnected) onRefreshScreen() else onEnableChatReader()
+                    }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (chatReaderConnected) Color(0xFF34D399) else Color(0xFFFBBF24))
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = screenChipText,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (chatReaderConnected) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "تحديث قراءة الشاشة",
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "تفعيل",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             when {
                 // Result / Streaming View
@@ -1155,7 +1237,11 @@ fun WritingAssistPanel(
                                         ) {
                                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Replace text", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                text = if (sourceText.isNotBlank()) "Replace text" else "Insert text",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
                                         }
                                     }
                                 }
@@ -1178,7 +1264,7 @@ fun WritingAssistPanel(
                                         Text("Retry", color = Color.White)
                                     }
                                 }
-                                else -> Unit
+                                AiUiState.Idle -> Unit
                             }
                         }
                     }
@@ -1198,8 +1284,45 @@ fun WritingAssistPanel(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val quickTargets = remember(detectedMessages, detectedScreenSnippets) {
+                                val msgs = detectedMessages.asReversed().map { it.text }
+                                (msgs + detectedScreenSnippets)
+                                    .map { it.trim() }
+                                    .filter { it.length >= 2 }
+                                    .distinct()
+                                    .take(6)
+                            }
+                            if (quickTargets.isNotEmpty()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(quickTargets) { snippet ->
+                                        val selected = incomingReplyMessage == snippet
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (selected) Color.White else Color.White.copy(alpha = 0.3f)
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    incomingReplyMessage = snippet
+                                                    onRunSuggestedReplies(snippet)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = snippet.take(30) + if (snippet.length > 30) "…" else "",
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1209,7 +1332,7 @@ fun WritingAssistPanel(
                                     value = incomingReplyMessage,
                                     onValueChange = { incomingReplyMessage = it },
                                     singleLine = true,
-                                    placeholder = { Text("Paste message to reply to...", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) },
+                                    placeholder = { Text("Tap a screen message above or paste...", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) },
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = Color.White,
                                         unfocusedTextColor = Color.White,
@@ -1219,8 +1342,17 @@ fun WritingAssistPanel(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
-                                    enabled = incomingReplyMessage.isNotBlank() && suggestedRepliesState !is SuggestedRepliesUiState.Loading,
-                                    onClick = { onRunSuggestedReplies(incomingReplyMessage) },
+                                    enabled = (incomingReplyMessage.isNotBlank() || detectedScreenSummary.isNotBlank()) &&
+                                        suggestedRepliesState !is SuggestedRepliesUiState.Loading,
+                                    onClick = {
+                                        val effective = incomingReplyMessage.ifBlank {
+                                            detectedScreenSnippets.firstOrNull().orEmpty()
+                                        }
+                                        if (effective.isNotBlank()) {
+                                            incomingReplyMessage = effective
+                                            onRunSuggestedReplies(effective)
+                                        }
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
@@ -1308,12 +1440,18 @@ fun WritingAssistPanel(
                         ) {
                             Text("Compose from a snippet or idea:", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val quickIdeas = listOf(
-                                    "Polite follow-up",
-                                    "Thank you note",
-                                    "تحية لطيفة بالعربية",
-                                    "Reschedule meeting"
-                                )
+                                val hasScreen = detectedMessages.isNotEmpty() || detectedScreenSnippets.isNotEmpty()
+                                val quickIdeas = buildList {
+                                    if (hasScreen) {
+                                        add("لخّص الموجود بالشاشة")
+                                        add("رد ذكي على آخر رسالة")
+                                        add("اكتب تعليقاً مناسباً على المحتوى")
+                                    }
+                                    add("Polite follow-up")
+                                    add("Thank you note")
+                                    add("تحية لطيفة بالعربية")
+                                    add("Reschedule meeting")
+                                }
                                 items(quickIdeas) { idea ->
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
@@ -1321,7 +1459,13 @@ fun WritingAssistPanel(
                                         border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.3f)),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(14.dp))
-                                            .clickable { composerPrompt = idea }
+                                            .clickable {
+                                                composerPrompt = idea
+                                                if (idea == "لخّص الموجود بالشاشة" || idea == "رد ذكي على آخر رسالة") {
+                                                    lastSelectedStyle = WritingAssistStyle.COMPOSER
+                                                    onRunCustomPrompt(idea, WritingAssistStyle.COMPOSER)
+                                                }
+                                            }
                                     ) {
                                         Text(
                                             text = idea,
@@ -1748,6 +1892,8 @@ fun NumberPadPanel(
 fun TranslationPanel(
     palette: KeyboardPalette,
     composerText: String,
+    detectedScreenText: String = "",
+    detectedAppLabel: String = "",
     sourceLang: String,
     targetLang: String,
     aiState: AiUiState,
@@ -1856,6 +2002,33 @@ fun TranslationPanel(
                 Box(contentAlignment = Alignment.Center) {
                     Text(targetLang, color = palette.accentBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+
+        // One-tap screen text translation pill when user hasn't typed yet
+        if (detectedScreenText.isNotBlank() && composerText.isBlank()) {
+            val labelPrefix = if (detectedAppLabel.isNotBlank()) "ترجمة من $detectedAppLabel: " else "ترجمة نص الشاشة: "
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = palette.accentBlue.copy(alpha = 0.14f),
+                border = BorderStroke(0.75.dp, palette.accentBlue.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        inputText = detectedScreenText
+                        onTranslate(detectedScreenText, sourceLang, targetLang)
+                    }
+            ) {
+                Text(
+                    text = "$labelPrefix${detectedScreenText.take(52)}",
+                    color = palette.accentBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
             }
         }
 
