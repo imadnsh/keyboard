@@ -101,13 +101,14 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
 fun setAppCheckProviderMode(context: Context, mode: String) {
     val appCtx = context.applicationContext
     if (!UserManagerCompat.isUserUnlocked(appCtx)) return
+    val effectiveMode = if (BuildConfig.DEBUG) "DEBUG" else mode
     try {
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
-        customPrefs.edit().putString(PROVIDER_MODE_PREF, mode).commit()
+        customPrefs.edit().putString(PROVIDER_MODE_PREF, effectiveMode).commit()
         appCheckConfigured = false
         configureAppCheck(appCtx, null)
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to update App Check provider mode to $mode", e)
+        Log.e(TAG, "Failed to update App Check provider mode to $effectiveMode", e)
     }
 }
 

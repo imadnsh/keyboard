@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
@@ -151,6 +152,7 @@ import com.example.data.KeyboardMode
 import com.example.data.KeyboardThemeMode
 import com.example.data.SavedSnippet
 import com.example.data.ToolbarAction
+import com.example.ime.DetectedChatMessage
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyboardPalette
 import kotlinx.coroutines.delay
@@ -945,6 +947,14 @@ fun WritingAssistPanel(
     isCrazyAutoPilot: Boolean = false,
     suggestedRepliesState: SuggestedRepliesUiState = SuggestedRepliesUiState.Idle,
     latestCopiedText: String = "",
+    detectedMessages: List<DetectedChatMessage> = emptyList(),
+    detectedAppLabel: String = "",
+    detectedChatTitle: String = "",
+    detectedScreenSummary: String = "",
+    detectedScreenSnippets: List<String> = emptyList(),
+    chatReaderConnected: Boolean = false,
+    onRefreshScreen: () -> Unit = {},
+    onEnableChatReader: () -> Unit = {},
     onSelectPersona: (String) -> Unit = {},
     onToggleCrazyAutoPilot: () -> Unit = {},
     onRunAutoPilot: () -> Unit = {},
@@ -961,189 +971,270 @@ fun WritingAssistPanel(
     var showComposerInput by remember { mutableStateOf(false) }
     var showRepliesSubmenu by remember { mutableStateOf(false) }
     var composerPrompt by remember { mutableStateOf("") }
-    var incomingReplyMessage by remember(latestCopiedText, sourceText) {
-        mutableStateOf(latestCopiedText.ifBlank { sourceText })
+    val latestDetectedReplyTarget = remember(detectedMessages, detectedScreenSnippets, latestCopiedText, sourceText) {
+        detectedMessages.lastOrNull { !it.isOutgoing }?.text
+            ?: detectedMessages.lastOrNull()?.text
+            ?: detectedScreenSnippets.firstOrNull { it.length >= 4 }
+            ?: latestCopiedText.ifBlank { sourceText }
+    }
+    var incomingReplyMessage by remember(latestDetectedReplyTarget) {
+        mutableStateOf(latestDetectedReplyTarget)
     }
     var lastSelectedStyle by remember { mutableStateOf(WritingAssistStyle.FIX_GRAMMAR) }
 
-    val glassBrush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF4F8E9B),
-            Color(0xFF6880A6),
-            Color(0xFF8170A8)
+    val glassBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF1E3A5F),
+                Color(0xFF28355E),
+                Color(0xFF3A2D5E)
+            )
         )
-    )
-    val pillColor = Color(0x45111827)
+    }
+    val tileSurface = Color(0x38FFFFFF)
+    val tileBorder = Color(0x28FFFFFF)
+    val cardBg = Color(0x550F172A)
+    val inSubView = showToneSubmenu || showComposerInput || showRepliesSubmenu ||
+        aiState != AiUiState.Idle || suggestedRepliesState != SuggestedRepliesUiState.Idle
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
             .background(glassBrush)
-            .padding(12.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar with keyboard return icon
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onClose)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Keyboard,
-                        contentDescription = "Back to keyboard",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    VerticalDivider(
-                        color = Color.White.copy(alpha = 0.45f),
-                        modifier = Modifier.height(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Writing assist",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
-                }
-
-                if (showToneSubmenu || showComposerInput || showRepliesSubmenu || aiState != AiUiState.Idle || suggestedRepliesState != SuggestedRepliesUiState.Idle) {
-                    TextButton(
-                        onClick = {
-                            showToneSubmenu = false
-                            showComposerInput = false
-                            showRepliesSubmenu = false
-                            onResetState()
-                        }
-                    ) {
-                        Text("All tools", color = Color.White, fontSize = 12.sp)
-                    }
-                }
-            }
-
-            // AI Persona & Auto Pilot Strip
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            // Single compact merged bar: Back | Personas | Auto | Crazy
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .height(34.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                val isNeon = activePersona == "Neon"
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isNeon) Color(0xFF06B6D4).copy(alpha = 0.35f) else pillColor,
-                    border = BorderStroke(1.dp, if (isNeon) Color(0xFF06B6D4) else Color.White.copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectPersona("Neon") }
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (inSubView) {
+                                showToneSubmenu = false
+                                showComposerInput = false
+                                showRepliesSubmenu = false
+                                onResetState()
+                            } else {
+                                onClose()
+                            }
+                        }
+                        .testTag("writing_assist_back_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
-                        Text(text = "⚡ Neon", color = Color.White, fontSize = 11.sp, fontWeight = if (isNeon) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-
-                val isHelium = activePersona == "Helium"
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isHelium) Color(0xFFA855F7).copy(alpha = 0.35f) else pillColor,
-                    border = BorderStroke(1.dp, if (isHelium) Color(0xFFA855F7) else Color.White.copy(alpha = 0.25f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectPersona("Helium") }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(text = "🚀 Helium", color = Color.White, fontSize = 11.sp, fontWeight = if (isHelium) FontWeight.Bold else FontWeight.Normal)
+                        Icon(
+                            imageVector = if (inSubView) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.Default.Keyboard,
+                            contentDescription = if (inSubView) "All tools" else "Back to keyboard",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = if (inSubView) "All" else "AI",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
                     }
                 }
 
                 Spacer(Modifier.weight(1f))
 
+                val isNeon = activePersona == "Neon"
+                CompactAssistPill(
+                    label = "Neon",
+                    selected = isNeon,
+                    accent = Color(0xFF22D3EE),
+                    onClick = { onSelectPersona("Neon") }
+                )
+                val isHelium = activePersona == "Helium"
+                CompactAssistPill(
+                    label = "Helium",
+                    selected = isHelium,
+                    accent = Color(0xFFC084FC),
+                    onClick = { onSelectPersona("Helium") }
+                )
+
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = Color.White.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.35f)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onRunAutoPilot)
+                        .testTag("writing_assist_autopilot_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
-                        Icon(Icons.Default.FlightTakeoff, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(text = "Auto Pilot", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(
+                            imageVector = Icons.Default.FlightTakeoff,
+                            contentDescription = "Auto Pilot",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "Auto",
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isCrazyAutoPilot) Color(0xFFEF4444).copy(alpha = 0.4f) else pillColor,
-                    border = BorderStroke(1.dp, if (isCrazyAutoPilot) Color(0xFFEF4444) else Color.White.copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isCrazyAutoPilot) Color(0x99EF4444) else Color.White.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, if (isCrazyAutoPilot) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onToggleCrazyAutoPilot)
+                        .testTag("writing_assist_crazy_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp)
                     ) {
-                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = if (isCrazyAutoPilot) Color(0xFFFF5722) else Color.White, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text(text = "Crazy", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Icon(
+                            imageVector = Icons.Default.LocalFireDepartment,
+                            contentDescription = "Crazy Auto Pilot",
+                            tint = if (isCrazyAutoPilot) Color(0xFFFDE047) else Color(0xFFFDA4AF),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = "Crazy",
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            // Ultra-slim screen context indicator strip
+            val screenChipText = when {
+                !chatReaderConnected -> "تفعيل قراءة الشاشة لفهم السياق"
+                detectedChatTitle.isNotBlank() && detectedAppLabel.isNotBlank() -> "$detectedAppLabel • $detectedChatTitle"
+                detectedMessages.isNotEmpty() -> {
+                    val last = detectedMessages.lastOrNull { !it.isOutgoing }?.text ?: detectedMessages.last().text
+                    val appPrefix = if (detectedAppLabel.isNotBlank()) "$detectedAppLabel: " else ""
+                    "$appPrefix\"${last.take(36)}\""
+                }
+                detectedScreenSnippets.isNotEmpty() -> {
+                    val appPrefix = if (detectedAppLabel.isNotBlank()) "$detectedAppLabel: " else ""
+                    "$appPrefix${detectedScreenSnippets.first().take(38)}"
+                }
+                detectedAppLabel.isNotBlank() -> "يقرأ من $detectedAppLabel"
+                else -> "قارئ الشاشة جاهز"
+            }
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = if (chatReaderConnected) Color(0x2E10B981) else Color(0x2EF59E0B),
+                border = BorderStroke(
+                    0.75.dp,
+                    if (chatReaderConnected) Color(0x8834D399) else Color(0x88FBBF24)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(25.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable {
+                        if (chatReaderConnected) onRefreshScreen() else onEnableChatReader()
+                    }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (chatReaderConnected) Color(0xFF34D399) else Color(0xFFFBBF24))
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = screenChipText,
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (chatReaderConnected) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "تحديث",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "تفعيل",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             when {
                 // Result / Streaming View
                 aiState !is AiUiState.Idle -> {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = pillColor,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardBg,
+                        border = BorderStroke(0.75.dp, tileBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        Box(modifier = Modifier.padding(14.dp)) {
+                        Box(modifier = Modifier.padding(10.dp)) {
                             when (aiState) {
                                 is AiUiState.Loading -> Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Generating with $activePersona...", color = Color.White, fontSize = 14.sp)
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Generating with $activePersona...", color = Color.White, fontSize = 12.5.sp)
                                 }
                                 is AiUiState.Streaming -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                    item { Text(aiState.text, color = Color.White, fontSize = 14.sp) }
+                                    item { Text(aiState.text, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp) }
                                 }
                                 is AiUiState.Success -> Column(
-                                    verticalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     LazyColumn(modifier = Modifier.weight(1f)) {
-                                        item { Text(aiState.text, color = Color.White, fontSize = 14.sp) }
+                                        item { Text(aiState.text, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp) }
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1151,11 +1242,17 @@ fun WritingAssistPanel(
                                     ) {
                                         Button(
                                             onClick = { onApplyResult(aiState.text) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A))
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A)),
+                                            modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Replace text", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                text = if (sourceText.isNotBlank()) "Replace" else "Insert",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
                                         }
                                     }
                                 }
@@ -1163,7 +1260,9 @@ fun WritingAssistPanel(
                                     verticalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    Text(aiState.message, color = Color(0xFFFECACA), fontSize = 13.sp)
+                                    LazyColumn(modifier = Modifier.weight(1f)) {
+                                        item { Text(aiState.message, color = Color(0xFFFECACA), fontSize = 12.sp) }
+                                    }
                                     OutlinedButton(
                                         onClick = {
                                             if (lastSelectedStyle == WritingAssistStyle.COMPOSER && composerPrompt.isNotBlank()) {
@@ -1172,10 +1271,11 @@ fun WritingAssistPanel(
                                                 onRunStyle(lastSelectedStyle)
                                             }
                                         },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                         border = BorderStroke(1.dp, Color.White),
-                                        modifier = Modifier.align(Alignment.End)
+                                        modifier = Modifier.align(Alignment.End).height(34.dp)
                                     ) {
-                                        Text("Retry", color = Color.White)
+                                        Text("Retry", color = Color.White, fontSize = 12.sp)
                                     }
                                 }
                                 AiUiState.Idle -> Unit
@@ -1187,9 +1287,9 @@ fun WritingAssistPanel(
                 // Suggested Replies sub-view
                 showRepliesSubmenu -> {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = pillColor,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardBg,
+                        border = BorderStroke(0.75.dp, tileBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -1197,34 +1297,82 @@ fun WritingAssistPanel(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            val quickTargets = remember(detectedMessages, detectedScreenSnippets) {
+                                val msgs = detectedMessages.asReversed().map { it.text }
+                                (msgs + detectedScreenSnippets)
+                                    .map { it.trim() }
+                                    .filter { it.length >= 2 }
+                                    .distinct()
+                                    .take(6)
+                            }
+                            if (quickTargets.isNotEmpty()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    items(quickTargets) { snippet ->
+                                        val selected = incomingReplyMessage == snippet
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (selected) Color.White else Color.White.copy(alpha = 0.28f)
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    incomingReplyMessage = snippet
+                                                    onRunSuggestedReplies(snippet)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = snippet.take(26) + if (snippet.length > 26) "…" else "",
+                                                color = Color.White,
+                                                fontSize = 10.5.sp,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 OutlinedTextField(
                                     value = incomingReplyMessage,
                                     onValueChange = { incomingReplyMessage = it },
                                     singleLine = true,
-                                    placeholder = { Text("Paste message to reply to...", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) },
+                                    placeholder = { Text("Paste or tap message...", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp) },
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = Color.White),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = Color.White,
                                         unfocusedTextColor = Color.White,
                                         focusedBorderColor = Color.White,
-                                        unfocusedBorderColor = Color.White.copy(alpha = 0.45f)
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.4f)
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
-                                    enabled = incomingReplyMessage.isNotBlank() && suggestedRepliesState !is SuggestedRepliesUiState.Loading,
-                                    onClick = { onRunSuggestedReplies(incomingReplyMessage) },
+                                    enabled = (incomingReplyMessage.isNotBlank() || detectedScreenSummary.isNotBlank()) &&
+                                        suggestedRepliesState !is SuggestedRepliesUiState.Loading,
+                                    onClick = {
+                                        val effective = incomingReplyMessage.ifBlank {
+                                            detectedScreenSnippets.firstOrNull().orEmpty()
+                                        }
+                                        if (effective.isNotBlank()) {
+                                            incomingReplyMessage = effective
+                                            onRunSuggestedReplies(effective)
+                                        }
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A)),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(38.dp)
                                 ) {
-                                    Text("Suggest", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Suggest", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
@@ -1232,26 +1380,24 @@ fun WritingAssistPanel(
                                 is SuggestedRepliesUiState.Loading -> Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
+                                    modifier = Modifier.fillMaxWidth().weight(1f)
                                 ) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Thinking of replies...", color = Color.White, fontSize = 13.sp)
+                                    Text("Thinking...", color = Color.White, fontSize = 12.sp)
                                 }
                                 is SuggestedRepliesUiState.Success -> LazyColumn(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     items(suggestedRepliesState.replies) { reply ->
                                         Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = Color.White.copy(alpha = 0.16f),
-                                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.35f)),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.28f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(10.dp))
                                                 .clickable {
                                                     onInsertSuggestedReply(reply)
                                                     onClose()
@@ -1260,30 +1406,26 @@ fun WritingAssistPanel(
                                             Text(
                                                 text = reply,
                                                 color = Color.White,
-                                                fontSize = 13.sp,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                             )
                                         }
                                     }
                                 }
                                 is SuggestedRepliesUiState.Error -> Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    Text(suggestedRepliesState.message, color = Color(0xFFFECACA), fontSize = 12.sp)
+                                    Text(suggestedRepliesState.message, color = Color(0xFFFECACA), fontSize = 11.5.sp)
                                 }
                                 SuggestedRepliesUiState.Idle -> Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        "Tap Suggest to get 3 quick replies in English or Arabic.",
-                                        color = Color.White.copy(alpha = 0.8f),
-                                        fontSize = 12.sp,
+                                        "Tap Suggest for 3 smart replies",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.5.sp,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -1292,232 +1434,236 @@ fun WritingAssistPanel(
                     }
                 }
 
-                // Composer prompt sub-view with quick suggestion chips
+                // Composer prompt sub-view
                 showComposerInput -> {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = pillColor,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cardBg,
+                        border = BorderStroke(0.75.dp, tileBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Compose from a snippet or idea:", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val quickIdeas = listOf(
-                                    "Polite follow-up",
-                                    "Thank you note",
-                                    "تحية لطيفة بالعربية",
-                                    "Reschedule meeting"
-                                )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                val hasScreen = detectedMessages.isNotEmpty() || detectedScreenSnippets.isNotEmpty()
+                                val quickIdeas = buildList {
+                                    if (hasScreen) {
+                                        add("لخّص الشاشة")
+                                        add("رد على آخر رسالة")
+                                        add("تعليق مناسب")
+                                    }
+                                    add("Polite follow-up")
+                                    add("Thank you note")
+                                    add("تحية لطيفة")
+                                    add("Reschedule")
+                                }
                                 items(quickIdeas) { idea ->
                                     Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = Color.White.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.3f)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { composerPrompt = idea }
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                composerPrompt = idea
+                                                if (idea == "لخّص الشاشة" || idea == "رد على آخر رسالة") {
+                                                    lastSelectedStyle = WritingAssistStyle.COMPOSER
+                                                    onRunCustomPrompt(idea, WritingAssistStyle.COMPOSER)
+                                                }
+                                            }
                                     ) {
                                         Text(
                                             text = idea,
                                             color = Color.White,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            fontSize = 10.5.sp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                         )
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value = composerPrompt,
-                                onValueChange = { composerPrompt = it },
-                                singleLine = true,
-                                placeholder = { Text("e.g. Tell Alex I'll be 10 mins late", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    focusedBorderColor = Color.White,
-                                    unfocusedBorderColor = Color.White.copy(alpha = 0.45f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Button(
-                                enabled = composerPrompt.isNotBlank(),
-                                onClick = {
-                                    lastSelectedStyle = WritingAssistStyle.COMPOSER
-                                    onRunCustomPrompt(composerPrompt, WritingAssistStyle.COMPOSER)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A)),
-                                modifier = Modifier.align(Alignment.End)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("Compose", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-
-                // Tone / Writing style sub-view (5 styles, scrollable)
-                showToneSubmenu -> {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Text("Choose writing style:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            items(
-                                listOf(
-                                    WritingAssistStyle.PROFESSIONAL,
-                                    WritingAssistStyle.CASUAL,
-                                    WritingAssistStyle.POLITE,
-                                    WritingAssistStyle.CONCISE,
-                                    WritingAssistStyle.EMOJIFY
+                                OutlinedTextField(
+                                    value = composerPrompt,
+                                    onValueChange = { composerPrompt = it },
+                                    singleLine = true,
+                                    placeholder = { Text("What should I write?", color = Color.White.copy(alpha = 0.55f), fontSize = 11.5.sp) },
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = Color.White),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedBorderColor = Color.White,
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.4f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
                                 )
-                            ) { tone ->
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = pillColor,
-                                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .clickable {
-                                            lastSelectedStyle = tone
-                                            onRunStyle(tone)
-                                        }
+                                Button(
+                                    enabled = composerPrompt.isNotBlank(),
+                                    onClick = {
+                                        lastSelectedStyle = WritingAssistStyle.COMPOSER
+                                        onRunCustomPrompt(composerPrompt, WritingAssistStyle.COMPOSER)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0F172A)),
+                                    modifier = Modifier.height(38.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        Text(tone.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    }
+                                    Text("Go", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 }
                             }
                         }
                     }
                 }
 
-                // Main Samsung 3-tier Writing Assist Grid covering all 7 AI capabilities
-                else -> {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                // Tone / Writing style sub-view (compact 2-column grid + chip row)
+                showToneSubmenu -> {
+                    val tones = remember {
+                        listOf(
+                            WritingAssistStyle.PROFESSIONAL,
+                            WritingAssistStyle.CASUAL,
+                            WritingAssistStyle.POLITE,
+                            WritingAssistStyle.CONCISE,
+                            WritingAssistStyle.EMOJIFY
+                        )
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Tier 1: Spelling & grammar | Writing style | Summarise
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = pillColor,
-                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1.25f)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically
+                        items(tones) { tone ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = cardBg,
+                                border = BorderStroke(0.75.dp, tileBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        lastSelectedStyle = tone
+                                        onRunStyle(tone)
+                                    }
                             ) {
-                                AssistGridCell(
-                                    icon = Icons.Default.Spellcheck,
-                                    label = "Spelling &\ngrammar",
-                                    onClick = {
-                                        lastSelectedStyle = WritingAssistStyle.FIX_GRAMMAR
-                                        onRunStyle(WritingAssistStyle.FIX_GRAMMAR)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(color = Color.White.copy(alpha = 0.25f), modifier = Modifier.height(48.dp))
-                                AssistGridCell(
-                                    icon = Icons.Default.EditNote,
-                                    label = "Writing\nstyle",
-                                    onClick = { showToneSubmenu = true },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(color = Color.White.copy(alpha = 0.25f), modifier = Modifier.height(48.dp))
-                                AssistGridCell(
-                                    icon = Icons.Default.Subject,
-                                    label = "Summarise",
-                                    onClick = {
-                                        lastSelectedStyle = WritingAssistStyle.SUMMARISE
-                                        onRunStyle(WritingAssistStyle.SUMMARISE)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                    Text(tone.label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
+                    }
+                }
 
-                        // Tier 2: Bullet point | Table
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = pillColor,
-                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                // Clean compact 4x2 Bento Grid (every icon + label fits crisply with zero clipping!)
+                else -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(0.85f)
+                                .weight(1f)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AssistHorizontalCell(
-                                    icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    label = "Bullet point",
-                                    onClick = {
-                                        lastSelectedStyle = WritingAssistStyle.BULLET_POINT
-                                        onRunStyle(WritingAssistStyle.BULLET_POINT)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(color = Color.White.copy(alpha = 0.25f), modifier = Modifier.height(28.dp))
-                                AssistHorizontalCell(
-                                    icon = Icons.Default.TableChart,
-                                    label = "Table",
-                                    onClick = {
-                                        lastSelectedStyle = WritingAssistStyle.TABLE
-                                        onRunStyle(WritingAssistStyle.TABLE)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            AssistTile(
+                                icon = Icons.Default.Spellcheck,
+                                label = "Spelling",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFF7DD3FC),
+                                onClick = {
+                                    lastSelectedStyle = WritingAssistStyle.FIX_GRAMMAR
+                                    onRunStyle(WritingAssistStyle.FIX_GRAMMAR)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.Default.EditNote,
+                                label = "Style",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFFC4B5FD),
+                                onClick = { showToneSubmenu = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.Default.Subject,
+                                label = "Summary",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFF6EE7B7),
+                                onClick = {
+                                    lastSelectedStyle = WritingAssistStyle.SUMMARISE
+                                    onRunStyle(WritingAssistStyle.SUMMARISE)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                                label = "Bullets",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFFFCD34D),
+                                onClick = {
+                                    lastSelectedStyle = WritingAssistStyle.BULLET_POINT
+                                    onRunStyle(WritingAssistStyle.BULLET_POINT)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
 
-                        // Tier 3: Composer | Translate | Smart replies
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = pillColor,
-                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(0.95f)
+                                .weight(1f)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AssistGridCell(
-                                    icon = Icons.Default.AutoAwesome,
-                                    label = "Composer",
-                                    onClick = { showComposerInput = true },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(color = Color.White.copy(alpha = 0.25f), modifier = Modifier.height(34.dp))
-                                AssistGridCell(
-                                    icon = Icons.Default.Translate,
-                                    label = "Translate",
-                                    onClick = onOpenTranslate,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(color = Color.White.copy(alpha = 0.25f), modifier = Modifier.height(34.dp))
-                                AssistGridCell(
-                                    icon = Icons.AutoMirrored.Filled.Reply,
-                                    label = "Replies",
-                                    onClick = { showRepliesSubmenu = true },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            AssistTile(
+                                icon = Icons.Default.TableChart,
+                                label = "Table",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFF93C5FD),
+                                onClick = {
+                                    lastSelectedStyle = WritingAssistStyle.TABLE
+                                    onRunStyle(WritingAssistStyle.TABLE)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.Default.AutoAwesome,
+                                label = "Compose",
+                                bg = tileSurface.copy(alpha = 0.2f),
+                                border = Color.White.copy(alpha = 0.3f),
+                                iconTint = Color(0xFFFDE68A),
+                                onClick = { showComposerInput = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.Default.Translate,
+                                label = "Translate",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFF5EEAD4),
+                                onClick = onOpenTranslate,
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistTile(
+                                icon = Icons.AutoMirrored.Filled.Reply,
+                                label = "Replies",
+                                bg = cardBg,
+                                border = tileBorder,
+                                iconTint = Color(0xFFFDA4AF),
+                                onClick = { showRepliesSubmenu = true },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1527,50 +1673,80 @@ fun WritingAssistPanel(
 }
 
 @Composable
-private fun AssistGridCell(
-    icon: ImageVector,
+private fun CompactAssistPill(
     label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .fillMaxHeight()
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) accent.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.10f),
+        border = BorderStroke(0.75.dp, if (selected) accent else Color.White.copy(alpha = 0.20f)),
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            textAlign = TextAlign.Center
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
-private fun AssistHorizontalCell(
+private fun AssistTile(
     icon: ImageVector,
     label: String,
+    bg: Color,
+    border: Color,
+    iconTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(0.75.dp, border),
         modifier = modifier
             .fillMaxHeight()
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -1748,6 +1924,8 @@ fun NumberPadPanel(
 fun TranslationPanel(
     palette: KeyboardPalette,
     composerText: String,
+    detectedScreenText: String = "",
+    detectedAppLabel: String = "",
     sourceLang: String,
     targetLang: String,
     aiState: AiUiState,
@@ -1856,6 +2034,33 @@ fun TranslationPanel(
                 Box(contentAlignment = Alignment.Center) {
                     Text(targetLang, color = palette.accentBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+
+        // One-tap screen text translation pill when user hasn't typed yet
+        if (detectedScreenText.isNotBlank() && composerText.isBlank()) {
+            val labelPrefix = if (detectedAppLabel.isNotBlank()) "ترجمة من $detectedAppLabel: " else "ترجمة نص الشاشة: "
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = palette.accentBlue.copy(alpha = 0.14f),
+                border = BorderStroke(0.75.dp, palette.accentBlue.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        inputText = detectedScreenText
+                        onTranslate(detectedScreenText, sourceLang, targetLang)
+                    }
+            ) {
+                Text(
+                    text = "$labelPrefix${detectedScreenText.take(52)}",
+                    color = palette.accentBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
             }
         }
 

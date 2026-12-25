@@ -745,22 +745,46 @@ object EmojiRepository {
         }
     }
 
+    private val loveKeywords = setOf("love", "heart", "miss", "حب", "احبك", "قلبي")
+    private val happyKeywords = setOf("happy", "good", "great", "nice", "سعيد", "حلو", "جميل")
+    private val laughKeywords = setOf("haha", "lol", "funny", "ضحك", "ههه")
+    private val morningKeywords = setOf("coffee", "tea", "morning", "قهوة", "شاي", "صباح")
+    private val nightKeywords = setOf("night", "sleep", "moon", "مساء", "ليل", "نوم")
+    private val thanksKeywords = setOf("thanks", "thank", "شكرا", "يسلمو")
+    private val fireKeywords = setOf("fire", "lit", "wow", "نار", "واو", "رهيب")
+    private val foodKeywords = setOf("food", "eat", "hungry", "أكل", "غداء", "بيتزا")
+    private val partyKeywords = setOf("party", "congrats", "مبروك", "عيد")
+    private val okKeywords = setOf("ok", "yes", "done", "تمام", "نعم", "صح")
+    private val sadKeywords = setOf("sad", "sorry", "cry", "حزين", "آسف")
+
+    private val loveEmojis = listOf("❤️", "🥰", "🫶", "✨")
+    private val happyEmojis = listOf("😊", "🥳", "✨", "👍")
+    private val laughEmojis = listOf("😂", "🤣", "😭", "💀")
+    private val morningEmojis = listOf("☕", "☀️", "🥐", "✨")
+    private val nightEmojis = listOf("🌙", "✨", "😴", "💤")
+    private val thanksEmojis = listOf("🙏", "🤍", "😊", "🌷")
+    private val fireEmojis = listOf("🔥", "🤩", "💯", "⚡")
+    private val foodEmojis = listOf("🍔", "🍕", "😋", "🍟")
+    private val partyEmojis = listOf("🎉", "🥳", "🎂", "🎈")
+    private val okEmojis = listOf("👍", "✅", "🫡", "👌")
+    private val sadEmojis = listOf("🥺", "😢", "💔", "🫂")
+
     fun suggestForWord(word: String): List<String> {
         val w = word.trim().lowercase()
         if (w.length < 2) return emptyList()
         return when {
-            w in listOf("love", "heart", "miss", "حب", "احبك", "قلبي") -> listOf("❤️", "🥰", "🫶", "✨")
-            w in listOf("happy", "good", "great", "nice", "سعيد", "حلو", "جميل") -> listOf("😊", "🥳", "✨", "👍")
-            w in listOf("haha", "lol", "funny", "ضحك", "ههه") -> listOf("😂", "🤣", "😭", "💀")
-            w in listOf("coffee", "tea", "morning", "قهوة", "شاي", "صباح") -> listOf("☕", "☀️", "🥐", "✨")
-            w in listOf("night", "sleep", "moon", "مساء", "ليل", "نوم") -> listOf("🌙", "✨", "😴", "💤")
-            w in listOf("thanks", "thank", "شكرا", "يسلمو") -> listOf("🙏", "🤍", "😊", "🌷")
-            w in listOf("fire", "lit", "wow", "نار", "واو", "رهيب") -> listOf("🔥", "🤩", "💯", "⚡")
-            w in listOf("food", "eat", "hungry", "أكل", "غداء", "بيتزا") -> listOf("🍔", "🍕", "😋", "🍟")
-            w in listOf("party", "congrats", "مبروك", "عيد") -> listOf("🎉", "🥳", "🎂", "🎈")
-            w in listOf("ok", "yes", "done", "تمام", "نعم", "صح") -> listOf("👍", "✅", "🫡", "👌")
-            w in listOf("sad", "sorry", "cry", "حزين", "آسف") -> listOf("🥺", "😢", "💔", "🫂")
-            else -> allEmojis.filter { it.keywords.contains(w) }.take(3).map { it.char }
+            w in loveKeywords -> loveEmojis
+            w in happyKeywords -> happyEmojis
+            w in laughKeywords -> laughEmojis
+            w in morningKeywords -> morningEmojis
+            w in nightKeywords -> nightEmojis
+            w in thanksKeywords -> thanksEmojis
+            w in fireKeywords -> fireEmojis
+            w in foodKeywords -> foodEmojis
+            w in partyKeywords -> partyEmojis
+            w in okKeywords -> okEmojis
+            w in sadKeywords -> sadEmojis
+            else -> allEmojis.asSequence().filter { it.keywords.contains(w) }.take(3).map { it.char }.toList()
         }
     }
 }

@@ -1,6 +1,9 @@
 package com.example.ui.settings
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Share
+import com.example.data.DownloadedTtfCandidate
 import com.example.data.IosEmojiFontManager
 import com.example.data.IosEmojiFontState
 import com.example.data.IosTypographyFontManager
@@ -107,10 +112,32 @@ fun SpecialIosThemeSettingsScreen(
     val typoState by IosTypographyFontManager.state.collectAsState()
     var previewArabic by remember { mutableStateOf(true) }
     var colorPickerTarget by remember { mutableStateOf<IosColorTarget?>(null) }
+    var downloadCandidates by remember { mutableStateOf<List<DownloadedTtfCandidate>>(emptyList()) }
+
+    val ttfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && uri != null) {
+            scope.launch {
+                val ok = IosEmojiFontManager.importFontFromUri(context, uri)
+                if (ok) {
+                    onUpdateSettings {
+                        it.copy(
+                            iosEmojiFontEnabled = true,
+                            emojiStyleOverride = EmojiVisualStyle.IOS_GLOSSY
+                        )
+                    }
+                    Toast.makeText(context, "تم استيراد وتفعيل ملف .ttf بنجاح ✓", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         IosEmojiFontManager.ensureLoaded(context)
         IosTypographyFontManager.ensureLoaded(context)
+        downloadCandidates = IosEmojiFontManager.scanAccessibleDownloadsTtf(context)
     }
 
     val isDark = settings.iosSpecialDark
@@ -355,13 +382,13 @@ fun SpecialIosThemeSettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "حزمة إيموجي iOS عالية الدقة",
+                                        text = "حزمة إيموجي مخصّصة (.ttf)",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "مفحوصة بنظام الأمان ومخصصة بالكامل للعرض فقط",
+                                        text = "اختر أي ملف .ttf من مجلد التنزيلات (يتم فحصه محلياً بأمان)",
                                         fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -399,21 +426,51 @@ fun SpecialIosThemeSettingsScreen(
                                 }
                             }
 
+                            if (downloadCandidates.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "ملفات .ttf المكتشفة في التنزيلات:",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    downloadCandidates.take(4).forEach { cand ->
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    val ok = IosEmojiFontManager.importFontFromCandidate(context, cand)
+                                                    if (ok) {
+                                                        onUpdateSettings {
+                                                            it.copy(
+                                                                iosEmojiFontEnabled = true,
+                                                                emojiStyleOverride = EmojiVisualStyle.IOS_GLOSSY
+                                                            )
+                                                        }
+                                                        Toast.makeText(context, "تم تفعيل ${cand.name} ✓", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = String.format(Locale.US, "%s (%.1f MB)", cand.name, cand.sizeMb),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text("تفعيل", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+
                             when (val st = fontState) {
                                 is IosEmojiFontState.NotInstalled -> {
                                     Button(
                                         onClick = {
-                                            scope.launch {
-                                                val ok = IosEmojiFontManager.downloadFont(context)
-                                                if (ok) {
-                                                    onUpdateSettings {
-                                                        it.copy(
-                                                            iosEmojiFontEnabled = true,
-                                                            emojiStyleOverride = EmojiVisualStyle.IOS_GLOSSY
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            ttfPickerLauncher.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent())
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
                                         shape = RoundedCornerShape(14.dp),
@@ -421,65 +478,60 @@ fun SpecialIosThemeSettingsScreen(
                                             .fillMaxWidth()
                                             .testTag("download_ios_emoji_font_btn")
                                     ) {
-                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("تحميل وتفعيل إيموجي iOS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("اختيار ملف .ttf من التنزيلات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                is IosEmojiFontState.Downloading -> {
+                                is IosEmojiFontState.Importing -> {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (st.totalMb > 0f) {
-                                            LinearProgressIndicator(
-                                                progress = { st.progress },
-                                                modifier = Modifier.fillMaxWidth().clip(CircleShape)
-                                            )
-                                            Text(
-                                                text = String.format(
-                                                    Locale.US,
-                                                    "جاري التحميل والفحص الأمني... %.1f / %.1f MB (%d%%)",
-                                                    st.downloadedMb,
-                                                    st.totalMb,
-                                                    (st.progress * 100).toInt()
-                                                ),
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(
-                                                modifier = Modifier.fillMaxWidth().clip(CircleShape)
-                                            )
-                                            Text(
-                                                text = String.format(Locale.US, "جاري التحميل... %.1f MB", st.downloadedMb),
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                        LinearProgressIndicator(
+                                            progress = { st.progress },
+                                            modifier = Modifier.fillMaxWidth().clip(CircleShape)
+                                        )
+                                        Text(
+                                            text = "جاري فحص واستيراد ${st.fileName.ifBlank { ".ttf" }}...",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                 }
                                 is IosEmojiFontState.Ready -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
                                             text = String.format(
                                                 Locale.US,
-                                                "تم التحقق من السلامة: خط آمن ومفعّل ✓ (%.1f MB)",
+                                                "مفحوص ومفعّل: %s (%.1f MB) ✓",
+                                                st.fileName,
                                                 st.sizeMb
                                             ),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF16A34A),
-                                            modifier = Modifier.weight(1f)
+                                            color = Color(0xFF16A34A)
                                         )
-                                        OutlinedButton(
-                                            onClick = { IosEmojiFontManager.deleteFont(context) },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("حذف", fontSize = 12.sp)
+                                            OutlinedButton(
+                                                onClick = {
+                                                    ttfPickerLauncher.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent())
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("تغيير ملف .ttf", fontSize = 12.sp)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { IosEmojiFontManager.deleteFont(context) },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("حذف", fontSize = 12.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -491,15 +543,15 @@ fun SpecialIosThemeSettingsScreen(
                                     )
                                     Button(
                                         onClick = {
-                                            scope.launch { IosEmojiFontManager.downloadFont(context) }
+                                            ttfPickerLauncher.launch(IosEmojiFontManager.buildOpenDownloadsTtfIntent())
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("إعادة المحاولة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("اختيار ملف .ttf آخر", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

@@ -87,9 +87,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firebase App Check with launch intent before rendering UI or creating ViewModels
+        // Configure App Check silently before rendering UI or creating ViewModels
         configureAppCheck(this, intent)
-        viewModel.refreshAppCheckStatus()
 
         enableEdgeToEdge()
         handleLaunchIntent(intent)
@@ -113,7 +112,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.syncSystemClipboard()
-        viewModel.refreshAppCheckStatus()
         StickerRepository.reload(this)
     }
 
@@ -127,7 +125,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         configureAppCheck(this, intent)
-        viewModel.refreshAppCheckStatus()
         handleLaunchIntent(intent)
     }
 
@@ -224,8 +221,6 @@ private fun SmartKeyAppRoot(
     val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
     val voiceRms by viewModel.voiceRmsDb.collectAsStateWithLifecycle()
     val apkExtractState by viewModel.apkExtractState.collectAsStateWithLifecycle()
-    val appCheckStatus by viewModel.appCheckBridgeStatus.collectAsStateWithLifecycle()
-    val aiTestState by viewModel.aiTestState.collectAsStateWithLifecycle()
     val activeNudge by viewModel.activeNudge.collectAsStateWithLifecycle()
     val secondaryNudge by viewModel.secondaryNudge.collectAsStateWithLifecycle()
 
@@ -636,11 +631,6 @@ private fun SmartKeyAppRoot(
             AppScreen.SettingsHome -> SettingsHomeScreen(
                 settings = settings,
                 apkExtractState = apkExtractState,
-                appCheckStatus = appCheckStatus,
-                aiTestState = aiTestState,
-                onTestAiConnection = viewModel::testAiConnection,
-                onApplyCustomDebugToken = viewModel::applyCustomDebugToken,
-                onResetDebugToken = viewModel::resetAppCheckBridgeToDefault,
                 onExtractApkClick = viewModel::extractApkToDownloads,
                 onBack = { viewModel.navigateBack() },
                 onNavigate = viewModel::navigateTo,
@@ -655,13 +645,8 @@ private fun SmartKeyAppRoot(
             )
 
             AppScreen.WritingAssistSettings -> WritingAssistSettingsScreen(
-                appCheckStatus = appCheckStatus,
-                aiTestState = aiTestState,
                 settings = settings,
                 onUpdateSettings = viewModel::updateSettings,
-                onTestAiConnection = viewModel::testAiConnection,
-                onApplyCustomToken = viewModel::applyCustomDebugToken,
-                onResetToken = viewModel::resetAppCheckBridgeToDefault,
                 onBack = { viewModel.navigateBack() }
             )
 

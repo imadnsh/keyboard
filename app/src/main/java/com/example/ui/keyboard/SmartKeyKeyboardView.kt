@@ -81,8 +81,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -93,6 +91,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,14 +126,16 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
+import androidx.compose.ui.layout.onSizeChanged
 import coil.compose.AsyncImage
 import com.example.ai.AiUiState
 import com.example.ai.AutoPilotDialect
@@ -493,6 +494,9 @@ fun SmartKeyKeyboardView(
     onToggleAutoPilotAutoSend: () -> Unit = {},
     detectedChatMessages: List<com.example.ime.DetectedChatMessage> = emptyList(),
     detectedAppLabel: String = "",
+    detectedChatTitle: String = "",
+    detectedScreenSummary: String = "",
+    detectedScreenSnippets: List<String> = emptyList(),
     chatReaderConnected: Boolean = false,
     onRefreshChatMessages: () -> Unit = {},
     onEnableChatReader: () -> Unit = {},
@@ -526,9 +530,14 @@ fun SmartKeyKeyboardView(
     var showPredictionsMode by remember { mutableStateOf(false) }
     var swipeCandidateWord by remember { mutableStateOf<String?>(null) }
 
+    // In-tree Samsung-style popup states (work cleanly inside BOTH system IME and in-app preview)
+    var overlayRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var activeAltPopup by remember { mutableStateOf<ActiveAltPopupState?>(null) }
+    var activeKeyPreview by remember { mutableStateOf<ActiveKeyPreviewState?>(null) }
+    val altCellBoundsInOverlay = remember { mutableStateMapOf<Int, Rect>() }
+
     val activeCurrentWord = remember(composerText) {
-        if (composerText.isEmpty() || composerText.last().isWhitespace()) ""
-        else composerText.split(Regex("\\s+")).lastOrNull().orEmpty()
+        PredictionEngine.extractLastWord(composerText)
     }
 
     LaunchedEffect(activeCurrentWord, activePanel, wordPredictions) {
@@ -545,22 +554,32 @@ fun SmartKeyKeyboardView(
         }
     }
 
-    val feedbackTrigger = remember(settings.vibrationFeedback, settings.soundOnKeypress) {
+    LaunchedEffect(activePanel, settings.activeLanguage) {
+        activeAltPopup = null
+        activeKeyPreview = null
+        altCellBoundsInOverlay.clear()
+    }
+
+    val audioManager = remember(context) {
+        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    val feedbackTrigger = remember(settings.vibrationFeedback, settings.soundOnKeypress, audioManager) {
         {
             if (settings.vibrationFeedback) {
                 triggerKeyHaptic(context)
             }
             if (settings.soundOnKeypress) {
-                val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                audio?.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f)
+                audioManager?.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f)
             }
         }
     }
 
-    val trayBgModifier = if (palette.gradientStops.isNotEmpty()) {
-        Modifier.background(Brush.linearGradient(palette.gradientStops))
-    } else {
-        Modifier.background(palette.trayBackground)
+    val trayBgModifier = remember(palette.gradientStops, palette.trayBackground) {
+        if (palette.gradientStops.isNotEmpty()) {
+            Modifier.background(Brush.linearGradient(palette.gradientStops))
+        } else {
+            Modifier.background(palette.trayBackground)
+        }
     }
 
     val effectiveWidthFraction = settings.widthScale.coerceIn(0.75f, 1.0f)
@@ -595,7 +614,9 @@ fun SmartKeyKeyboardView(
             .padding(bottom = effectiveBottomOffset),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Box(modifier = containerModifier) {
+        Box(
+            modifier = containerModifier.onGloballyPositioned { overlayRootCoords = it }
+        ) {
             // Liquid Blur / Neon Glass Ambient Orbs
             if (palette.isGlassBlur && palette.gradientStops.isNotEmpty()) {
                 Canvas(modifier = Modifier.matchParentSize()) {
@@ -930,6 +951,14 @@ fun SmartKeyKeyboardView(
                             isCrazyAutoPilot = settings.crazyAutoPilotActive,
                             suggestedRepliesState = suggestedRepliesState,
                             latestCopiedText = settings.clipboardItems.firstOrNull { it.imagePath == null && it.text.isNotBlank() }?.text.orEmpty(),
+                            detectedMessages = detectedChatMessages,
+                            detectedAppLabel = detectedAppLabel,
+                            detectedChatTitle = detectedChatTitle,
+                            detectedScreenSummary = detectedScreenSummary,
+                            detectedScreenSnippets = detectedScreenSnippets,
+                            chatReaderConnected = chatReaderConnected,
+                            onRefreshScreen = onRefreshChatMessages,
+                            onEnableChatReader = onEnableChatReader,
                             onSelectPersona = onSelectAiPersona,
                             onToggleCrazyAutoPilot = {
                                 onSelectCrazyAutoPilot(true)
@@ -952,6 +981,10 @@ fun SmartKeyKeyboardView(
                         KeyboardPanel.TRANSLATE -> TranslationPanel(
                             palette = palette,
                             composerText = composerText,
+                            detectedScreenText = detectedChatMessages.lastOrNull { !it.isOutgoing }?.text
+                                ?: detectedChatMessages.lastOrNull()?.text
+                                ?: detectedScreenSnippets.firstOrNull { it.length >= 6 }.orEmpty(),
+                            detectedAppLabel = detectedAppLabel,
                             sourceLang = settings.translationSourceLang,
                             targetLang = settings.translationTargetLang,
                             aiState = translationState,
@@ -1070,6 +1103,8 @@ fun SmartKeyKeyboardView(
                             latestCopiedText = settings.clipboardItems.firstOrNull { it.imagePath == null && it.text.isNotBlank() }?.text.orEmpty(),
                             detectedMessages = detectedChatMessages,
                             detectedAppLabel = detectedAppLabel,
+                            detectedChatTitle = detectedChatTitle,
+                            detectedScreenSnippets = detectedScreenSnippets,
                             chatReaderConnected = chatReaderConnected,
                             autoPilotState = autoPilotState,
                             onSelectCrazyMode = { crazy ->
@@ -1241,7 +1276,32 @@ fun SmartKeyKeyboardView(
                                     feedbackTrigger()
                                     onVoiceInputClick()
                                 },
-                                allowPopups = allowPopups
+                                allowPopups = allowPopups,
+                                overlayRootCoords = overlayRootCoords,
+                                isAltPopupActive = activeAltPopup != null,
+                                altCellBoundsInOverlay = altCellBoundsInOverlay,
+                                onShowKeyPreview = { preview ->
+                                    if (activeAltPopup == null) activeKeyPreview = preview
+                                },
+                                onHideKeyPreview = { activeKeyPreview = null },
+                                onShowAltPopup = { popup ->
+                                    activeKeyPreview = null
+                                    altCellBoundsInOverlay.clear()
+                                    activeAltPopup = popup
+                                },
+                                onUpdateAltPopupIndex = { idx ->
+                                    val cur = activeAltPopup
+                                    if (cur != null && cur.selectedIndex != idx) {
+                                        activeAltPopup = cur.copy(selectedIndex = idx)
+                                        if (settings.vibrationFeedback) {
+                                            triggerKeyHaptic(context)
+                                        }
+                                    }
+                                },
+                                onDismissAltPopup = {
+                                    activeAltPopup = null
+                                    altCellBoundsInOverlay.clear()
+                                }
                             )
                         }
                     }
@@ -1320,6 +1380,243 @@ fun SmartKeyKeyboardView(
                 } else {
                     Spacer(Modifier.height(2.dp))
                 }
+            }
+
+            if (allowPopups) {
+                activeKeyPreview?.let { preview ->
+                    KeyPressPreviewOverlay(
+                        preview = preview,
+                        palette = palette,
+                        overlayRootCoords = overlayRootCoords
+                    )
+                }
+                activeAltPopup?.let { popup ->
+                    SamsungAltCharsPopupOverlay(
+                        popup = popup,
+                        palette = palette,
+                        overlayRootCoords = overlayRootCoords,
+                        altCellBoundsInOverlay = altCellBoundsInOverlay
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class ActiveAltPopupState(
+    val keySpec: KeySpec,
+    val altChars: List<String>,
+    val anchorRectInOverlay: Rect,
+    val keyFontFamily: FontFamily,
+    val selectedIndex: Int = 0
+)
+
+private data class ActiveKeyPreviewState(
+    val renderedLabel: String,
+    val anchorRectInOverlay: Rect,
+    val keyShape: Shape,
+    val fontScale: Float,
+    val keyFontFamily: FontFamily
+)
+
+private fun formatPopupGlyph(raw: String): String =
+    if (raw.length == 1 && raw[0] in '\u064B'..'\u065F') "\u25CC$raw" else raw
+
+private fun resolveAltIndexForPointer(
+    pointerInOverlay: Offset,
+    cellRects: Map<Int, Rect>,
+    itemCount: Int
+): Int {
+    if (cellRects.isEmpty() || itemCount <= 1) return 0
+
+    cellRects.entries.firstOrNull { (_, rect) -> rect.contains(pointerInOverlay) }?.let {
+        return it.key.coerceIn(0, itemCount - 1)
+    }
+
+    if (itemCount <= 6) {
+        return cellRects.minByOrNull { (_, rect) -> kotlin.math.abs(rect.center.x - pointerInOverlay.x) }
+            ?.key?.coerceIn(0, itemCount - 1) ?: 0
+    }
+
+    val bottomCount = (itemCount + 1) / 2
+    val topCells = cellRects.filterKeys { it >= bottomCount }
+    val bottomCells = cellRects.filterKeys { it < bottomCount }
+    val targetRow = if (topCells.isNotEmpty() && bottomCells.isNotEmpty()) {
+        val avgTopY = topCells.values.map { it.center.y }.average().toFloat()
+        val avgBotY = bottomCells.values.map { it.center.y }.average().toFloat()
+        val splitY = (avgTopY + avgBotY) / 2f
+        if (pointerInOverlay.y < splitY) topCells else bottomCells
+    } else {
+        cellRects
+    }
+
+    return targetRow.minByOrNull { (_, rect) -> kotlin.math.abs(rect.center.x - pointerInOverlay.x) }
+        ?.key?.coerceIn(0, itemCount - 1) ?: 0
+}
+
+@Composable
+private fun KeyPressPreviewOverlay(
+    preview: ActiveKeyPreviewState,
+    palette: KeyboardPalette,
+    overlayRootCoords: LayoutCoordinates?
+) {
+    val density = LocalDensity.current
+    val overlaySize = overlayRootCoords?.size ?: IntSize.Zero
+    if (overlaySize.width <= 0 || overlaySize.height <= 0) return
+
+    val cardW = 44.dp
+    val cardH = 50.dp
+    val cardWPx = with(density) { cardW.toPx() }
+    val cardHPx = with(density) { cardH.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
+    val marginPx = with(density) { 2.dp.toPx() }
+
+    val x = (preview.anchorRectInOverlay.center.x - cardWPx / 2f)
+        .coerceIn(marginPx, (overlaySize.width - cardWPx - marginPx).coerceAtLeast(marginPx))
+    val y = (preview.anchorRectInOverlay.top - cardHPx - gapPx)
+        .coerceAtLeast(marginPx)
+
+    Box(
+        modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+    ) {
+        Surface(
+            shape = preview.keyShape,
+            color = palette.keyPressedBackground,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, palette.dividerColor),
+            modifier = Modifier.size(width = cardW, height = cardH)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = preview.renderedLabel,
+                    color = palette.keyText,
+                    fontSize = (24f * preview.fontScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = preview.keyFontFamily
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SamsungAltCharsPopupOverlay(
+    popup: ActiveAltPopupState,
+    palette: KeyboardPalette,
+    overlayRootCoords: LayoutCoordinates?,
+    altCellBoundsInOverlay: MutableMap<Int, Rect>
+) {
+    val density = LocalDensity.current
+    val overlaySize = overlayRootCoords?.size ?: IntSize.Zero
+    var cardSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val items = popup.altChars
+    if (items.isEmpty()) return
+
+    val cols = if (items.size <= 6) items.size else (items.size + 1) / 2
+    val bottomIndices = (0 until cols).toList()
+    val topIndices = if (items.size > 6) (cols until items.size).toList() else emptyList()
+
+    val estCardW = if (cardSize.width > 0) cardSize.width.toFloat() else with(density) { (cols * 43 + 12).dp.toPx() }
+    val estCardH = if (cardSize.height > 0) cardSize.height.toFloat() else with(density) {
+        (if (topIndices.isNotEmpty()) 104.dp else 56.dp).toPx()
+    }
+    val marginPx = with(density) { 6.dp.toPx() }
+    val gapPx = with(density) { 6.dp.toPx() }
+
+    val rootW = overlaySize.width.toFloat().coerceAtLeast(estCardW + marginPx * 2f)
+    val rootH = overlaySize.height.toFloat().coerceAtLeast(estCardH + marginPx * 2f)
+
+    val x = (popup.anchorRectInOverlay.center.x - estCardW / 2f)
+        .coerceIn(marginPx, (rootW - estCardW - marginPx).coerceAtLeast(marginPx))
+    val desiredAboveY = popup.anchorRectInOverlay.top - estCardH - gapPx
+    val y = if (desiredAboveY >= marginPx) {
+        desiredAboveY
+    } else {
+        val belowY = popup.anchorRectInOverlay.bottom + gapPx
+        if (belowY + estCardH <= rootH - marginPx) belowY else marginPx
+    }
+
+    val cardBg = if (palette.isDark) Color(0xFF282A2F) else Color(0xFFFFFFFF)
+    val cardBorder = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, cardBorder),
+        modifier = Modifier
+            .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+            .onSizeChanged { cardSize = it }
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (topIndices.isNotEmpty()) {
+                AltCharPopupRow(
+                    indices = topIndices,
+                    items = items,
+                    selectedIndex = popup.selectedIndex,
+                    palette = palette,
+                    keyFontFamily = popup.keyFontFamily,
+                    overlayRootCoords = overlayRootCoords,
+                    altCellBoundsInOverlay = altCellBoundsInOverlay
+                )
+            }
+            AltCharPopupRow(
+                indices = bottomIndices,
+                items = items,
+                selectedIndex = popup.selectedIndex,
+                palette = palette,
+                keyFontFamily = popup.keyFontFamily,
+                overlayRootCoords = overlayRootCoords,
+                altCellBoundsInOverlay = altCellBoundsInOverlay
+            )
+        }
+    }
+}
+
+@Composable
+private fun AltCharPopupRow(
+    indices: List<Int>,
+    items: List<String>,
+    selectedIndex: Int,
+    palette: KeyboardPalette,
+    keyFontFamily: FontFamily,
+    overlayRootCoords: LayoutCoordinates?,
+    altCellBoundsInOverlay: MutableMap<Int, Rect>
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        indices.forEach { idx ->
+            val rawChar = items[idx]
+            val selected = idx == selectedIndex
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(width = 40.dp, height = 44.dp)
+                    .onGloballyPositioned { coords ->
+                        val root = overlayRootCoords
+                        if (root != null && root.isAttached && coords.isAttached) {
+                            altCellBoundsInOverlay[idx] = root.localBoundingBoxOf(coords, false)
+                        }
+                    }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) palette.accentBlue else Color.Transparent)
+            ) {
+                Text(
+                    text = formatPopupGlyph(rawChar),
+                    color = if (selected) Color.White else palette.keyText,
+                    fontSize = if (rawChar.length > 1) 17.sp else 20.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFamily = keyFontFamily,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -2179,12 +2476,20 @@ private fun KeysGridArea(
     enterAction: KeyboardEnterAction = KeyboardEnterAction.RETURN,
     enterActionLabel: String? = null,
     onEnterAction: (() -> Unit)? = null,
-    allowPopups: Boolean = true
+    allowPopups: Boolean = true,
+    overlayRootCoords: LayoutCoordinates? = null,
+    isAltPopupActive: Boolean = false,
+    altCellBoundsInOverlay: Map<Int, Rect> = emptyMap(),
+    onShowKeyPreview: (ActiveKeyPreviewState) -> Unit = {},
+    onHideKeyPreview: () -> Unit = {},
+    onShowAltPopup: (ActiveAltPopupState) -> Unit = {},
+    onUpdateAltPopupIndex: (Int) -> Unit = {},
+    onDismissAltPopup: () -> Unit = {}
 ) {
     val isSymbols = panel == KeyboardPanel.SYMBOLS_1 || panel == KeyboardPanel.SYMBOLS_2
     val rows = when (panel) {
-        KeyboardPanel.SYMBOLS_1 -> KeyboardLayouts.symbolsPage1
-        KeyboardPanel.SYMBOLS_2 -> KeyboardLayouts.symbolsPage2
+        KeyboardPanel.SYMBOLS_1 -> KeyboardLayouts.symbolsPage(1, settings.activeLanguage)
+        KeyboardPanel.SYMBOLS_2 -> KeyboardLayouts.symbolsPage(2, settings.activeLanguage)
         else -> KeyboardLayouts.alphaRows(
             language = settings.activeLanguage,
             englishLayout = settings.englishLayout,
@@ -2231,9 +2536,10 @@ private fun KeysGridArea(
     val isOneHanded = settings.keyboardMode == KeyboardMode.ONE_HANDED
     val isSplit = settings.keyboardMode == KeyboardMode.SPLIT
     val isSwipeTypingEnabled = panel == KeyboardPanel.ALPHA && settings.swipeControlMode == SwipeControlMode.SWIPE_TO_TYPE
+    val longPressDelayMs = settings.longPressDelayMs.coerceIn(180, 750).toLong()
 
-    // Track Swipe-to-Type geometry and trail inside the 3 letter rows
-    val swipeBounds = remember { mutableStateMapOf<String, Pair<KeyType, Rect>>() }
+    // Track Swipe-to-Type geometry and trail inside the 3 letter rows (plain HashMap avoids SnapshotState thrashing)
+    val swipeBounds = remember { HashMap<String, Pair<KeyType, Rect>>(40) }
     var alphaBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val trailPoints = remember { mutableStateListOf<Offset>() }
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -2242,6 +2548,7 @@ private fun KeysGridArea(
     val currentShift by rememberUpdatedState(shiftState)
     val currentOnCommitSwipeWord by rememberUpdatedState(onCommitSwipeWord)
     val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
+    val currentIsAltPopupActive by rememberUpdatedState(isAltPopupActive)
 
     Row(
         modifier = Modifier
@@ -2278,6 +2585,14 @@ private fun KeysGridArea(
                     showAltChars = settings.showAlternativeChars,
                     showPreviewPopup = allowPopups && settings.characterPreviewPopup,
                     allowPopups = allowPopups,
+                    longPressDelayMs = longPressDelayMs,
+                    overlayRootCoords = overlayRootCoords,
+                    altCellBoundsInOverlay = altCellBoundsInOverlay,
+                    onShowKeyPreview = onShowKeyPreview,
+                    onHideKeyPreview = onHideKeyPreview,
+                    onShowAltPopup = onShowAltPopup,
+                    onUpdateAltPopupIndex = onUpdateAltPopupIndex,
+                    onDismissAltPopup = onDismissAltPopup,
                     isArabic = settings.activeLanguage == KeyboardLanguage.ARABIC,
                     shiftState = shiftState,
                     arabicShift = arabicShift,
@@ -2302,6 +2617,7 @@ private fun KeysGridArea(
                     .pointerInput(isSwipeTypingEnabled) {
                         if (!isSwipeTypingEnabled) return@pointerInput
                         awaitEachGesture {
+                            if (currentIsAltPopupActive) return@awaitEachGesture
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             val startHit = swipeBounds.entries.firstOrNull { (_, info) ->
                                 info.second.contains(down.position)
@@ -2317,6 +2633,13 @@ private fun KeysGridArea(
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (currentIsAltPopupActive) {
+                                        isSwiping = false
+                                        visitedKeys.clear()
+                                        trailPoints.clear()
+                                        currentOnSwipePreview(null)
+                                        break
+                                    }
                                     val active = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                                     if (active == null || !active.pressed) break
 
@@ -2395,17 +2718,27 @@ private fun KeysGridArea(
                                 showAltChars = settings.showAlternativeChars,
                                 showPreviewPopup = allowPopups && settings.characterPreviewPopup,
                                 allowPopups = allowPopups,
+                                longPressDelayMs = longPressDelayMs,
+                                overlayRootCoords = overlayRootCoords,
+                                altCellBoundsInOverlay = altCellBoundsInOverlay,
+                                onShowKeyPreview = onShowKeyPreview,
+                                onHideKeyPreview = onHideKeyPreview,
+                                onShowAltPopup = onShowAltPopup,
+                                onUpdateAltPopupIndex = onUpdateAltPopupIndex,
+                                onDismissAltPopup = onDismissAltPopup,
                                 isArabic = settings.activeLanguage == KeyboardLanguage.ARABIC,
                                 shiftState = shiftState,
                                 arabicShift = arabicShift,
                                 isSplit = isSplit,
                                 swipeControlMode = settings.swipeControlMode,
-                                onKeyPositioned = { spec, coords ->
-                                    val parent = alphaBoxCoords
-                                    if (parent != null && parent.isAttached && coords.isAttached) {
-                                        swipeBounds["${spec.output}_r${rowIdx}"] = spec.type to parent.localBoundingBoxOf(coords, false)
+                                onKeyPositioned = if (isSwipeTypingEnabled) {
+                                    { spec, coords ->
+                                        val parent = alphaBoxCoords
+                                        if (parent != null && parent.isAttached && coords.isAttached) {
+                                            swipeBounds["${spec.output}_r${rowIdx}"] = spec.type to parent.localBoundingBoxOf(coords, false)
+                                        }
                                     }
-                                },
+                                } else null,
                                 onKeyCommit = onKeyCommit,
                                 onBackspace = onBackspace,
                                 onDeleteWord = onDeleteWord,
@@ -2464,6 +2797,14 @@ private fun KeysGridArea(
                 showAltChars = false,
                 showPreviewPopup = false,
                 allowPopups = allowPopups,
+                longPressDelayMs = longPressDelayMs,
+                overlayRootCoords = overlayRootCoords,
+                altCellBoundsInOverlay = altCellBoundsInOverlay,
+                onShowKeyPreview = onShowKeyPreview,
+                onHideKeyPreview = onHideKeyPreview,
+                onShowAltPopup = onShowAltPopup,
+                onUpdateAltPopupIndex = onUpdateAltPopupIndex,
+                onDismissAltPopup = onDismissAltPopup,
                 isArabic = settings.activeLanguage == KeyboardLanguage.ARABIC,
                 shiftState = shiftState,
                 arabicShift = arabicShift,
@@ -2541,6 +2882,14 @@ private fun KeyRow(
     showAltChars: Boolean,
     showPreviewPopup: Boolean,
     allowPopups: Boolean,
+    longPressDelayMs: Long = 380L,
+    overlayRootCoords: LayoutCoordinates? = null,
+    altCellBoundsInOverlay: Map<Int, Rect> = emptyMap(),
+    onShowKeyPreview: (ActiveKeyPreviewState) -> Unit = {},
+    onHideKeyPreview: () -> Unit = {},
+    onShowAltPopup: (ActiveAltPopupState) -> Unit = {},
+    onUpdateAltPopupIndex: (Int) -> Unit = {},
+    onDismissAltPopup: () -> Unit = {},
     isArabic: Boolean,
     shiftState: ShiftState,
     arabicShift: Boolean,
@@ -2584,6 +2933,14 @@ private fun KeyRow(
                 showAltChars = showAltChars,
                 showPreviewPopup = showPreviewPopup,
                 allowPopups = allowPopups,
+                longPressDelayMs = longPressDelayMs,
+                overlayRootCoords = overlayRootCoords,
+                altCellBoundsInOverlay = altCellBoundsInOverlay,
+                onShowKeyPreview = onShowKeyPreview,
+                onHideKeyPreview = onHideKeyPreview,
+                onShowAltPopup = onShowAltPopup,
+                onUpdateAltPopupIndex = onUpdateAltPopupIndex,
+                onDismissAltPopup = onDismissAltPopup,
                 isArabic = isArabic,
                 shiftState = shiftState,
                 arabicShift = arabicShift,
@@ -2623,6 +2980,14 @@ private fun KeyboardKeyButton(
     showAltChars: Boolean,
     showPreviewPopup: Boolean,
     allowPopups: Boolean,
+    longPressDelayMs: Long = 380L,
+    overlayRootCoords: LayoutCoordinates? = null,
+    altCellBoundsInOverlay: Map<Int, Rect> = emptyMap(),
+    onShowKeyPreview: (ActiveKeyPreviewState) -> Unit = {},
+    onHideKeyPreview: () -> Unit = {},
+    onShowAltPopup: (ActiveAltPopupState) -> Unit = {},
+    onUpdateAltPopupIndex: (Int) -> Unit = {},
+    onDismissAltPopup: () -> Unit = {},
     isArabic: Boolean,
     shiftState: ShiftState,
     arabicShift: Boolean,
@@ -2644,9 +3009,10 @@ private fun KeyboardKeyButton(
     modifier: Modifier = Modifier
 ) {
     var isPressed by remember { mutableStateOf(false) }
-    var showAltMenu by remember { mutableStateOf(false) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    var keyBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val repeatScope = rememberCoroutineScope()
+    val touchSlop = LocalViewConfiguration.current.touchSlop
 
     val currentOnCommit by rememberUpdatedState(onCommit)
     val currentOnEnterAction by rememberUpdatedState(onEnterAction)
@@ -2658,18 +3024,32 @@ private fun KeyboardKeyButton(
     val currentOnSymbolsToggle by rememberUpdatedState(onSymbolsToggle)
     val currentOnOpenEmoji by rememberUpdatedState(onOpenEmoji)
     val currentOnEmojiLongPressVoice by rememberUpdatedState(onEmojiLongPressVoice)
+    val currentOverlayRootCoords by rememberUpdatedState(overlayRootCoords)
+    val currentAltCellBounds by rememberUpdatedState(altCellBoundsInOverlay)
+    val currentOnShowKeyPreview by rememberUpdatedState(onShowKeyPreview)
+    val currentOnHideKeyPreview by rememberUpdatedState(onHideKeyPreview)
+    val currentOnShowAltPopup by rememberUpdatedState(onShowAltPopup)
+    val currentOnUpdateAltPopupIndex by rememberUpdatedState(onUpdateAltPopupIndex)
+    val currentOnDismissAltPopup by rememberUpdatedState(onDismissAltPopup)
+    val currentLongPressDelay by rememberUpdatedState(longPressDelayMs)
+    val currentKeySpec by rememberUpdatedState(keySpec)
+    val currentShowPreviewPopup by rememberUpdatedState(showPreviewPopup)
+    val currentFontScale by rememberUpdatedState(fontScale)
 
     val isActionHighlighted = keySpec.type == KeyType.ENTER && (
         enterAction != KeyboardEnterAction.RETURN ||
             keyShapeStyle == KeyShapeStyle.GBOARD_PILL
         )
 
-    val keyShape: Shape = when {
-        keyRadiusOverrideDp != null -> RoundedCornerShape(keyRadiusOverrideDp.coerceIn(0f, 24f).dp)
-        keyShapeStyle == KeyShapeStyle.GBOARD_PILL && keySpec.type == KeyType.ENTER -> CircleShape
-        keyShapeStyle == KeyShapeStyle.GBOARD_PILL && keySpec.type == KeyType.SPACE -> CircleShape
-        else -> RoundedCornerShape(keyShapeStyle.cornerDp.dp)
+    val keyShape: Shape = remember(keyRadiusOverrideDp, keyShapeStyle, keySpec.type) {
+        when {
+            keyRadiusOverrideDp != null -> RoundedCornerShape(keyRadiusOverrideDp.coerceIn(0f, 24f).dp)
+            keyShapeStyle == KeyShapeStyle.GBOARD_PILL && keySpec.type == KeyType.ENTER -> CircleShape
+            keyShapeStyle == KeyShapeStyle.GBOARD_PILL && keySpec.type == KeyType.SPACE -> CircleShape
+            else -> RoundedCornerShape(keyShapeStyle.cornerDp.dp)
+        }
     }
+    val currentKeyShape by rememberUpdatedState(keyShape)
 
     val bgColor = when (keySpec.type) {
         KeyType.ENTER -> if (isActionHighlighted) {
@@ -2701,6 +3081,7 @@ private fun KeyboardKeyButton(
     }
 
     val keyFontFamily = keycapFont.resolveReactiveFamily(isArabic)
+    val currentKeyFontFamily by rememberUpdatedState(keyFontFamily)
     val renderedLabel = remember(displayLabel, keySpec.type, outputFontStyle) {
         if (keySpec.type == KeyType.CHAR) {
             KeyboardFontEngine.previewKeyLabel(displayLabel, outputFontStyle)
@@ -2708,57 +3089,15 @@ private fun KeyboardKeyButton(
             displayLabel
         }
     }
-    val tag = "key_${keySpec.type.name.lowercase()}_${keySpec.label}"
+    val currentRenderedLabel by rememberUpdatedState(renderedLabel)
+    val tag = remember(keySpec.type, keySpec.label) { "key_${keySpec.type.name.lowercase()}_${keySpec.label}" }
 
     Box(
-        modifier = modifier.then(
-            if (onKeyPositioned != null) {
-                Modifier.onGloballyPositioned { coords -> onKeyPositioned(keySpec, coords) }
-            } else Modifier
-        )
+        modifier = modifier.onGloballyPositioned { coords ->
+            keyBoxCoords = coords
+            onKeyPositioned?.invoke(keySpec, coords)
+        }
     ) {
-        if (isPressed && showPreviewPopup && keySpec.type == KeyType.CHAR) {
-            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -125)) {
-                Surface(
-                    shape = keyShape,
-                    color = palette.keyPressedBackground,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, palette.dividerColor),
-                    modifier = Modifier.size(width = 44.dp, height = 50.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = renderedLabel,
-                            color = palette.keyText,
-                            fontSize = (24f * fontScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = keyFontFamily
-                        )
-                    }
-                }
-            }
-        }
-
-        if (allowPopups) {
-            DropdownMenu(
-                expanded = showAltMenu,
-                onDismissRequest = { showAltMenu = false }
-            ) {
-                Row(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    keySpec.altChars.forEach { alt ->
-                        DropdownMenuItem(
-                            text = { Text(alt, fontSize = 18.sp, fontWeight = FontWeight.Medium, fontFamily = keyFontFamily) },
-                            onClick = {
-                                showAltMenu = false
-                                onCommit(alt)
-                            },
-                            modifier = Modifier.width(44.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         val gestureModifier = when (keySpec.type) {
             KeyType.SPACE -> Modifier
                 .pointerInput(swipeControlMode) {
@@ -2830,43 +3169,130 @@ private fun KeyboardKeyButton(
                 }
             }
 
-            else -> Modifier.pointerInput(keySpec) {
-                detectTapGestures(
-                    onPress = {
-                        isPressed = true
-                        tryAwaitRelease()
-                        isPressed = false
-                    },
-                    onTap = {
-                        when (keySpec.type) {
-                            KeyType.CHAR, KeyType.COMMA, KeyType.PERIOD -> currentOnCommit(keySpec.output)
-                            KeyType.SHIFT -> currentOnToggleShift()
-                            KeyType.SYMBOLS -> currentOnSymbolsToggle()
-                            KeyType.LANGUAGE -> currentOnSwitchLanguage()
-                            KeyType.EMOJI -> currentOnOpenEmoji()
-                            KeyType.ENTER -> {
-                                val actionCallback = currentOnEnterAction
-                                if (actionCallback != null) actionCallback() else currentOnCommit("\n")
+            else -> Modifier.pointerInput(keySpec.output, keySpec.type, allowPopups) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    var altPopupOpened = false
+                    var voiceLongPressed = false
+                    var cancelledByMovement = false
+                    var selectedAltIdx = 0
+
+                    val spec = currentKeySpec
+                    val root = currentOverlayRootCoords
+                    val kCoords = keyBoxCoords
+                    val anchorRect = if (root != null && kCoords != null && root.isAttached && kCoords.isAttached) {
+                        root.localBoundingBoxOf(kCoords, false)
+                    } else null
+
+                    if (allowPopups && currentShowPreviewPopup && spec.type == KeyType.CHAR && anchorRect != null) {
+                        currentOnShowKeyPreview(
+                            ActiveKeyPreviewState(
+                                renderedLabel = currentRenderedLabel,
+                                anchorRectInOverlay = anchorRect,
+                                keyShape = currentKeyShape,
+                                fontScale = currentFontScale,
+                                keyFontFamily = currentKeyFontFamily
+                            )
+                        )
+                    }
+
+                    val canLongPress = spec.type == KeyType.EMOJI || spec.altChars.isNotEmpty()
+                    val longPressJob = if (canLongPress && allowPopups) {
+                        repeatScope.launch {
+                            delay(currentLongPressDelay)
+                            val latestSpec = currentKeySpec
+                            if (latestSpec.type == KeyType.EMOJI) {
+                                voiceLongPressed = true
+                                isPressed = false
+                                currentOnHideKeyPreview()
+                                currentOnEmojiLongPressVoice()
+                            } else if (latestSpec.altChars.isNotEmpty() && anchorRect != null) {
+                                altPopupOpened = true
+                                selectedAltIdx = 0
+                                currentOnHideKeyPreview()
+                                currentOnShowAltPopup(
+                                    ActiveAltPopupState(
+                                        keySpec = latestSpec,
+                                        altChars = latestSpec.altChars,
+                                        anchorRectInOverlay = anchorRect,
+                                        keyFontFamily = currentKeyFontFamily,
+                                        selectedIndex = 0
+                                    )
+                                )
                             }
-                            KeyType.BACKSPACE, KeyType.SPACE, KeyType.SPACER -> Unit
                         }
-                    },
-                    onLongPress = {
-                        if (keySpec.type == KeyType.EMOJI) {
-                            currentOnEmojiLongPressVoice()
-                        } else if (keySpec.altChars.isNotEmpty()) {
-                            if (allowPopups) {
-                                showAltMenu = true
-                            } else {
-                                currentOnCommit(keySpec.altChars.first())
+                    } else null
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val active = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                            if (active == null || !active.pressed) break
+
+                            if (altPopupOpened) {
+                                active.consume()
+                                val r = currentOverlayRootCoords
+                                val kc = keyBoxCoords
+                                if (r != null && kc != null && r.isAttached && kc.isAttached) {
+                                    val pointerInOverlay = r.localPositionOf(kc, active.position)
+                                    val resolved = resolveAltIndexForPointer(
+                                        pointerInOverlay = pointerInOverlay,
+                                        cellRects = currentAltCellBounds,
+                                        itemCount = currentKeySpec.altChars.size
+                                    )
+                                    if (resolved != selectedAltIdx) {
+                                        selectedAltIdx = resolved
+                                        currentOnUpdateAltPopupIndex(resolved)
+                                    }
+                                }
+                            } else if (!voiceLongPressed) {
+                                val dx = active.position.x - down.position.x
+                                val dy = active.position.y - down.position.y
+                                if (dx * dx + dy * dy > touchSlop * touchSlop || active.isConsumed) {
+                                    cancelledByMovement = true
+                                    longPressJob?.cancel()
+                                    currentOnHideKeyPreview()
+                                    isPressed = false
+                                    break
+                                }
                             }
+                        }
+
+                        longPressJob?.cancel()
+                        val finalSpec = currentKeySpec
+                        if (altPopupOpened && finalSpec.altChars.isNotEmpty()) {
+                            val chosen = finalSpec.altChars[selectedAltIdx.coerceIn(0, finalSpec.altChars.lastIndex)]
+                            currentOnDismissAltPopup()
+                            currentOnCommit(chosen)
+                        } else if (!voiceLongPressed && !cancelledByMovement) {
+                            when (finalSpec.type) {
+                                KeyType.CHAR, KeyType.COMMA, KeyType.PERIOD -> currentOnCommit(finalSpec.output)
+                                KeyType.SHIFT -> currentOnToggleShift()
+                                KeyType.SYMBOLS -> currentOnSymbolsToggle()
+                                KeyType.LANGUAGE -> currentOnSwitchLanguage()
+                                KeyType.EMOJI -> currentOnOpenEmoji()
+                                KeyType.ENTER -> {
+                                    val actionCallback = currentOnEnterAction
+                                    if (actionCallback != null) actionCallback() else currentOnCommit("\n")
+                                }
+                                KeyType.BACKSPACE, KeyType.SPACE, KeyType.SPACER -> Unit
+                            }
+                        }
+                    } finally {
+                        longPressJob?.cancel()
+                        isPressed = false
+                        currentOnHideKeyPreview()
+                        if (altPopupOpened) {
+                            currentOnDismissAltPopup()
                         }
                     }
-                )
+                }
             }
         }
 
-        // Authentic bottom shadow lip for iPhone Classic / Samsung Light keycaps
+        // Authentic bottom shadow lip for iPhone Classic / Samsung Light keycaps (GPU-cheap, zero RenderNode shadow overhead)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2883,7 +3309,7 @@ private fun KeyboardKeyButton(
             Surface(
                 shape = keyShape,
                 color = bgColor,
-                shadowElevation = if (isPressed || palette.isGlassBlur || !keyShadowEnabled) 0.dp else 1.5.dp,
+                shadowElevation = 0.dp,
                 border = if (palette.keyBorderColor != Color.Transparent) {
                     BorderStroke(0.75.dp, palette.keyBorderColor)
                 } else null,
@@ -3058,20 +3484,33 @@ private fun KeyboardKeyButton(
     }
 }
 
+@Volatile
+private var cachedVibrator: Vibrator? = null
+private val cachedHapticEffect: VibrationEffect? by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        VibrationEffect.createOneShot(12L, VibrationEffect.DEFAULT_AMPLITUDE)
+    } else null
+}
+
 internal fun triggerKeyHaptic(context: Context) {
     runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(14L, VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            @Suppress("DEPRECATION")
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(14L, VibrationEffect.DEFAULT_AMPLITUDE))
+        val vibrator = cachedVibrator ?: run {
+            val appCtx = context.applicationContext
+            val v = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                vibrator?.vibrate(14L)
+                appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
+            cachedVibrator = v
+            v
+        } ?: return
+        val effect = cachedHapticEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && effect != null) {
+            vibrator.vibrate(effect)
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(12L)
         }
     }
 }

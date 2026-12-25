@@ -61,9 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.ApkExtractor
 import com.example.data.KeyboardSettings
-import com.example.firebase.AppCheckBridgeStatus
 import com.example.ui.theme.EmeraldMint
-import com.example.viewmodel.AiTestUiState
 import com.example.viewmodel.ApkExtractUiState
 import com.example.viewmodel.AppScreen
 
@@ -72,11 +70,6 @@ import com.example.viewmodel.AppScreen
 fun SettingsHomeScreen(
     settings: KeyboardSettings,
     apkExtractState: ApkExtractUiState = ApkExtractUiState.Idle,
-    appCheckStatus: AppCheckBridgeStatus,
-    aiTestState: AiTestUiState = AiTestUiState.Idle,
-    onTestAiConnection: () -> Unit = {},
-    onApplyCustomDebugToken: (String) -> Unit = {},
-    onResetDebugToken: () -> Unit = {},
     onExtractApkClick: () -> Unit = {},
     onBack: () -> Unit,
     onNavigate: (AppScreen) -> Unit,
@@ -428,18 +421,6 @@ fun SettingsHomeScreen(
                         onClick = { onNavigate(AppScreen.PermissionsSettings) }
                     )
                 }
-            }
-
-            // AI Verification Bridge (Debug Token + Live AI Test)
-            item {
-                SectionLabel("التحقق والذكاء الاصطناعي")
-                AiVerificationBridgeCard(
-                    status = appCheckStatus,
-                    aiTestState = aiTestState,
-                    onTestAiConnection = onTestAiConnection,
-                    onApplyCustomToken = onApplyCustomDebugToken,
-                    onResetToken = onResetDebugToken
-                )
             }
 
             // Extract APK to Sdcard/Download

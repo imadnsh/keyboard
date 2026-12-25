@@ -140,6 +140,16 @@ object PredictionEngine {
             variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
     }
 
+    fun extractLastWord(text: String): String {
+        if (text.isEmpty() || text[text.lastIndex].isWhitespace()) return ""
+        var end = text.length
+        var start = end - 1
+        while (start >= 0 && !text[start].isWhitespace()) {
+            start--
+        }
+        return text.substring(start + 1, end)
+    }
+
     fun isSmartHelperToken(token: String): Boolean {
         return token in setOf(
             "/", "//", ":", "://", "?", "&", "=", "@", ".", "_", "-",
