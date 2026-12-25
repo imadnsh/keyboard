@@ -1135,6 +1135,9 @@ private fun AiVerificationBridgeCard(
                         Column {
                             Text("جسر التحقق للذكاء الاصطناعي", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(status.activeMode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (status.tokenSource.isNotBlank()) {
+                                Text("المصدر: ${status.tokenSource}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                     IconButton(onClick = onRefresh) {

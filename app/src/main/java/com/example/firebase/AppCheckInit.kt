@@ -2,15 +2,27 @@ package com.example.firebase
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.core.os.UserManagerCompat
 import com.example.BuildConfig
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.appcheck.AppCheckProvider
+import com.google.firebase.appcheck.AppCheckProviderFactory
+import com.google.firebase.appcheck.AppCheckToken
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.Executors
 
 private const val TAG = "AppCheckInit"
 
@@ -21,8 +33,11 @@ private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_S
 private const val BRIDGE_PREFS_NAME = "smartkey_appcheck_bridge"
 private const val CUSTOM_TOKEN_PREF = "smartkey_custom_appcheck_token"
 private const val RUNNER_TOKEN_PREF = "smartkey_runner_appcheck_token"
+private const val TOKEN_SOURCE_PREF = "smartkey_token_source"
 private const val PROVIDER_MODE_PREF = "smartkey_provider_mode"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+
+private val tokenExchangeExecutor = Executors.newSingleThreadExecutor()
 
 private val DEBUG_TOKEN_UUID_REGEX = Regex(
     "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -66,8 +81,126 @@ private var appCheckConfigured = false
 data class AppCheckBridgeStatus(
     val activeMode: String,
     val activeToken: String?,
-    val customToken: String?
+    val customToken: String?,
+    val tokenSource: String = ""
 )
+
+private class LiveDebugAppCheckToken(
+    private val tokenValue: String,
+    private val expireTimeMillisValue: Long
+) : AppCheckToken() {
+    override fun getToken(): String = tokenValue
+    override fun getExpireTimeMillis(): Long = expireTimeMillisValue
+}
+
+/**
+ * Custom AppCheckProvider that reads the latest debug secret dynamically at exchange time.
+ * Works around DebugAppCheckProviderFactory.getInstance() returning a process-wide singleton
+ * whose debugSecretTask is frozen for the lifetime of the app process.
+ */
+private class LiveDebugAppCheckProvider(
+    private val appContext: Context,
+    private val firebaseApp: FirebaseApp,
+    private val secretProvider: () -> String?
+) : AppCheckProvider {
+
+    override fun getToken(): Task<AppCheckToken> = exchange(limitedUse = false)
+
+    override fun getLimitedUseToken(): Task<AppCheckToken> = exchange(limitedUse = true)
+
+    private fun exchange(limitedUse: Boolean): Task<AppCheckToken> {
+        return Tasks.call(tokenExchangeExecutor) {
+            val secret = secretProvider()?.trim().orEmpty()
+            if (secret.isEmpty()) {
+                throw IllegalStateException("App Check debug token is empty.")
+            }
+            val options = firebaseApp.options
+            val projectNumber = options.gcmSenderId.orEmpty()
+            val appId = options.applicationId
+            val apiKey = options.apiKey
+            if (projectNumber.isBlank() || appId.isBlank() || apiKey.isBlank()) {
+                throw IllegalStateException("Firebase options missing projectNumber/appId/apiKey.")
+            }
+            val url = URL(
+                "https://firebaseappcheck.googleapis.com/v1/projects/$projectNumber/apps/$appId:exchangeDebugToken?key=$apiKey"
+            )
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Android-Package", appContext.packageName)
+                getAndroidCertSha1(appContext)?.let { cert ->
+                    setRequestProperty("X-Android-Cert", cert)
+                }
+            }
+            try {
+                val payload = JSONObject().apply {
+                    put("debugToken", secret)
+                    if (limitedUse) put("limited_use", true)
+                }.toString()
+                conn.outputStream.use { os ->
+                    os.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                val status = conn.responseCode
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val serverMsg = runCatching {
+                        JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
+                    }.getOrDefault("").ifBlank { body.take(180) }
+                    Log.e(TAG, "exchangeDebugToken failed HTTP $status: $serverMsg")
+                    throw IllegalStateException("App Check HTTP $status: $serverMsg")
+                }
+                val json = JSONObject(body)
+                val appCheckJwt = json.getString("token")
+                val ttlRaw = json.optString("ttl", "3600s")
+                val ttlSeconds = ttlRaw.removeSuffix("s").toDoubleOrNull() ?: 3600.0
+                val expireMs = System.currentTimeMillis() + (ttlSeconds * 1000.0).toLong()
+                LiveDebugAppCheckToken(appCheckJwt, expireMs) as AppCheckToken
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+}
+
+private class LiveDebugAppCheckProviderFactory(
+    private val appContext: Context,
+    private val secretProvider: () -> String?
+) : AppCheckProviderFactory {
+    override fun create(firebaseApp: FirebaseApp): AppCheckProvider =
+        LiveDebugAppCheckProvider(appContext.applicationContext, firebaseApp, secretProvider)
+}
+
+private fun getAndroidCertSha1(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    val sigBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+    } else {
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        @Suppress("DEPRECATION")
+        info.signatures?.firstOrNull()?.toByteArray()
+    } ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(sigBytes)
+    digest.joinToString("") { "%02X".format(it) }
+}.getOrNull()
+
+private fun readActiveDebugSecret(context: Context): String? {
+    val appCtx = context.applicationContext
+    val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
+    val customTok = customPrefs.getString(CUSTOM_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
+    val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
+    val fbTok = if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+        val pk = FirebaseApp.getInstance().persistenceKey
+        appCtx.getSharedPreferences("$DEBUG_STORE_PREFIX$pk", Context.MODE_PRIVATE)
+            .getString(DEBUG_SECRET_KEY, null)?.trim()?.takeIf { it.isNotBlank() }
+    } else null
+    return customTok ?: runnerTok ?: fbTok
+}
 
 fun ensureFirebaseInitialized(context: Context): FirebaseApp? {
     val appCtx = context.applicationContext
@@ -101,12 +234,14 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
     }
     var foundToken: String? = null
     var customTok: String? = null
+    var sourceLabel = ""
     var currentMode = "Debug Token Bridge (تلقائي)"
     try {
         ensureFirebaseInitialized(appCtx)
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         customTok = customPrefs.getString(CUSTOM_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
+        val savedSource = customPrefs.getString(TOKEN_SOURCE_PREF, "").orEmpty()
         val mode = customPrefs.getString(PROVIDER_MODE_PREF, "DEBUG")
 
         var fbToken: String? = null
@@ -117,6 +252,14 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
         }
 
         foundToken = customTok ?: runnerTok ?: fbToken
+
+        sourceLabel = when {
+            customTok != null -> "إدخال يدوي (Custom)"
+            savedSource == "INTENT" -> "Intent من الرانر (Runner)"
+            savedSource == "GENERATED" -> "توليد عشوائي محلي (غير مسجّل)"
+            savedSource == "FB_STORE" -> "مخزن Firebase المحلي"
+            else -> "غير محدد"
+        }
 
         currentMode = if (mode == "RECAPTCHA" && !BuildConfig.DEBUG) {
             "reCAPTCHA v3 Enterprise"
@@ -131,7 +274,8 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
     return AppCheckBridgeStatus(
         activeMode = currentMode,
         activeToken = foundToken,
-        customToken = customTok
+        customToken = customTok,
+        tokenSource = sourceLabel
     )
 }
 
@@ -158,6 +302,7 @@ fun applyCustomDebugToken(context: Context, token: String) {
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         customPrefs.edit()
             .putString(CUSTOM_TOKEN_PREF, cleaned)
+            .putString(TOKEN_SOURCE_PREF, "CUSTOM")
             .putString(PROVIDER_MODE_PREF, "DEBUG")
             .commit()
 
@@ -168,12 +313,12 @@ fun applyCustomDebugToken(context: Context, token: String) {
         appCtx.getSharedPreferences("$TOKEN_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
             .edit().clear().commit()
 
-        // Always install DebugAppCheckProviderFactory for debug tokens (works in both Debug and Release APKs)
+        // Use LiveDebugAppCheckProviderFactory so the new secret takes effect immediately without killing the process
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-            DebugAppCheckProviderFactory.getInstance()
+            LiveDebugAppCheckProviderFactory(appCtx) { readActiveDebugSecret(appCtx) }
         )
         appCheckConfigured = true
-        Log.d(TAG, "Applied custom App Check debug token successfully.")
+        Log.d(TAG, "Applied custom App Check debug token with live provider.")
     } catch (e: Exception) {
         Log.e(TAG, "Failed to apply custom App Check token", e)
     }
@@ -187,6 +332,7 @@ fun resetAppCheckBridge(context: Context) {
         val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         customPrefs.edit()
             .remove(CUSTOM_TOKEN_PREF)
+            .putString(TOKEN_SOURCE_PREF, if (runnerTok != null) "INTENT" else "GENERATED")
             .putString(PROVIDER_MODE_PREF, "DEBUG")
             .commit()
 
@@ -204,10 +350,10 @@ fun resetAppCheckBridge(context: Context) {
             .edit().clear().commit()
 
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-            DebugAppCheckProviderFactory.getInstance()
+            LiveDebugAppCheckProviderFactory(appCtx) { readActiveDebugSecret(appCtx) }
         )
         appCheckConfigured = true
-        Log.d(TAG, "Reset App Check bridge to default state.")
+        Log.d(TAG, "Reset App Check bridge with live provider.")
     } catch (e: Exception) {
         Log.e(TAG, "Failed to reset App Check bridge", e)
     }
@@ -239,7 +385,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         if (intentToken != null) {
-            customPrefs.edit().putString(RUNNER_TOKEN_PREF, intentToken).commit()
+            customPrefs.edit()
+                .putString(RUNNER_TOKEN_PREF, intentToken)
+                .putString(TOKEN_SOURCE_PREF, "INTENT")
+                .commit()
             fbPrefs.edit().putString(DEBUG_SECRET_KEY, intentToken).commit()
             Log.d(TAG, "Captured and committed authoritative debug token from Intent extra.")
         }
@@ -253,10 +402,24 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         val effectiveDebugToken = if (intentToken != null) {
             intentToken
         } else {
-            customToken ?: runnerToken ?: fbStoredToken ?: run {
-                val generated = UUID.randomUUID().toString()
-                customPrefs.edit().putString(RUNNER_TOKEN_PREF, generated).commit()
-                generated
+            when {
+                customToken != null -> {
+                    customPrefs.edit().putString(TOKEN_SOURCE_PREF, "CUSTOM").commit()
+                    customToken
+                }
+                runnerToken != null -> runnerToken
+                fbStoredToken != null -> {
+                    customPrefs.edit().putString(TOKEN_SOURCE_PREF, "FB_STORE").commit()
+                    fbStoredToken
+                }
+                else -> {
+                    val generated = UUID.randomUUID().toString()
+                    customPrefs.edit()
+                        .putString(RUNNER_TOKEN_PREF, generated)
+                        .putString(TOKEN_SOURCE_PREF, "GENERATED")
+                        .commit()
+                    generated
+                }
             }
         }
 
@@ -283,16 +446,23 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             }
         }
 
-        // Tier 3 & Default: Synchronously persist the debug secret and install DebugAppCheckProviderFactory
+        // Tier 3 & Default: Synchronously persist the debug secret
         fbPrefs.edit()
             .putString(DEBUG_SECRET_KEY, effectiveDebugToken)
             .commit()
 
-        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-            DebugAppCheckProviderFactory.getInstance()
-        )
+        if (customToken != null && intentToken == null) {
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                LiveDebugAppCheckProviderFactory(appCtx) { readActiveDebugSecret(appCtx) }
+            )
+            Log.d(TAG, "LiveDebugAppCheckProviderFactory installed for custom token.")
+        } else {
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+            Log.d(TAG, "DebugAppCheckProviderFactory installed with persistent token.")
+        }
         appCheckConfigured = true
-        Log.d(TAG, "DebugAppCheckProviderFactory installed with persistent token.")
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
