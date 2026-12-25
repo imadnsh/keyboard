@@ -74,6 +74,13 @@ sealed interface ApkExtractUiState {
     data class Error(val message: String) : ApkExtractUiState
 }
 
+sealed interface AiTestUiState {
+    data object Idle : AiTestUiState
+    data object Testing : AiTestUiState
+    data class Success(val message: String) : AiTestUiState
+    data class Error(val message: String) : AiTestUiState
+}
+
 enum class ShiftState {
     OFF,
     ON,
@@ -193,6 +200,14 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
 
     private val _apkExtractState = MutableStateFlow<ApkExtractUiState>(ApkExtractUiState.Idle)
     val apkExtractState: StateFlow<ApkExtractUiState> = _apkExtractState.asStateFlow()
+
+    private val _appCheckStatus = MutableStateFlow(
+        com.example.firebase.getAppCheckBridgeStatus(application)
+    )
+    val appCheckStatus: StateFlow<com.example.firebase.AppCheckBridgeStatus> = _appCheckStatus.asStateFlow()
+
+    private val _aiTestState = MutableStateFlow<AiTestUiState>(AiTestUiState.Idle)
+    val aiTestState: StateFlow<AiTestUiState> = _aiTestState.asStateFlow()
 
     private val _activeNudge = MutableStateFlow<NowNudgeSuggestion?>(null)
     val activeNudge: StateFlow<NowNudgeSuggestion?> = _activeNudge.asStateFlow()
@@ -1055,6 +1070,38 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     fun commitSwipeWord(word: String) {
         val styled = KeyboardFontEngine.transform(word, settings.value.outputFontStyle)
         onKeyCommit(styled + if (settings.value.autoSpacing) " " else "")
+    }
+
+    fun refreshAppCheckStatus() {
+        _appCheckStatus.value = com.example.firebase.getAppCheckBridgeStatus(getApplication())
+    }
+
+    fun applyCustomAppCheckToken(token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return
+        com.example.firebase.applyCustomDebugToken(getApplication(), trimmed)
+        refreshAppCheckStatus()
+        _aiTestState.value = AiTestUiState.Idle
+    }
+
+    fun resetAppCheckToken() {
+        com.example.firebase.resetAppCheckBridge(getApplication())
+        refreshAppCheckStatus()
+        _aiTestState.value = AiTestUiState.Idle
+    }
+
+    fun testAiConnection() {
+        if (_aiTestState.value is AiTestUiState.Testing) return
+        viewModelScope.launch {
+            _aiTestState.value = AiTestUiState.Testing
+            com.example.firebase.ensureAppCheckConfigured(getApplication())
+            refreshAppCheckStatus()
+            val result = aiAssistant.testAiConnection()
+            _aiTestState.value = result.fold(
+                onSuccess = { AiTestUiState.Success(it) },
+                onFailure = { AiTestUiState.Error(it.localizedMessage ?: "فشل الاتصال بالذكاء الاصطناعي") }
+            )
+        }
     }
 
     fun resetAllSettings() {

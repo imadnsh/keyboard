@@ -2616,6 +2616,7 @@ private fun KeysGridArea(
                     .onGloballyPositioned { alphaBoxCoords = it }
                     .pointerInput(isSwipeTypingEnabled) {
                         if (!isSwipeTypingEnabled) return@pointerInput
+                        val swipeStartMinDistPx = 18.dp.toPx()
                         awaitEachGesture {
                             if (currentIsAltPopupActive) return@awaitEachGesture
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -2640,20 +2641,37 @@ private fun KeysGridArea(
                                         currentOnSwipePreview(null)
                                         break
                                     }
-                                    val active = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                    // Track strictly this finger's pointerId so two-thumb rapid typing never hijacks taps
+                                    val active = event.changes.firstOrNull { it.id == down.id }
                                     if (active == null || !active.pressed) break
 
-                                    val dist = hypot(
-                                        active.position.x - down.position.x,
-                                        active.position.y - down.position.y
-                                    )
-                                    if (!isSwiping && dist > touchSlop) {
-                                        isSwiping = true
-                                        trailPoints.clear()
-                                        trailPoints.add(down.position)
+                                    // If another finger is pressed down, treat this as multi-touch typing, not a swipe
+                                    if (!isSwiping && event.changes.count { it.pressed } > 1) {
+                                        break
                                     }
 
-                                    if (isSwiping) {
+                                    val dx = active.position.x - down.position.x
+                                    val dy = active.position.y - down.position.y
+                                    val movedEnough = (dx * dx + dy * dy) > (swipeStartMinDistPx * swipeStartMinDistPx)
+
+                                    if (!isSwiping) {
+                                        if (movedEnough) {
+                                            val hit = swipeBounds.entries.firstOrNull { (_, info) ->
+                                                info.first == KeyType.CHAR && info.second.contains(active.position)
+                                            }
+                                            // Only activate swipe & consume once the finger genuinely crosses onto a SECOND distinct key
+                                            if (hit != null && hit.key != startHit.key) {
+                                                isSwiping = true
+                                                visitedKeys.add(hit.key)
+                                                active.consume()
+                                                trailPoints.clear()
+                                                trailPoints.add(down.position)
+                                                trailPoints.add(active.position)
+                                                val previewList = PredictionEngine.decodeSwipe(visitedKeys.map { it.substringBefore("_r") }, currentLanguage)
+                                                currentOnSwipePreview(previewList.firstOrNull())
+                                            }
+                                        }
+                                    } else {
                                         active.consume()
                                         trailPoints.add(active.position)
                                         val hit = swipeBounds.entries.firstOrNull { (_, info) ->
@@ -3225,10 +3243,11 @@ private fun KeyboardKeyButton(
                     } else null
 
                     try {
+                        val tapCancelDistPx = maxOf(size.height.toFloat() * 1.1f, 52.dp.toPx())
+                        val tapCancelDistSq = tapCancelDistPx * tapCancelDistPx
                         while (true) {
                             val event = awaitPointerEvent()
                             val active = event.changes.firstOrNull { it.id == down.id }
-                                ?: event.changes.firstOrNull()
                             if (active == null || !active.pressed) break
 
                             if (altPopupOpened) {
@@ -3250,7 +3269,8 @@ private fun KeyboardKeyButton(
                             } else if (!voiceLongPressed) {
                                 val dx = active.position.x - down.position.x
                                 val dy = active.position.y - down.position.y
-                                if (dx * dx + dy * dy > touchSlop * touchSlop || active.isConsumed) {
+                                // Only cancel a quick tap if a real multi-key swipe consumed it OR finger dragged far off the key
+                                if (active.isConsumed || (dx * dx + dy * dy) > tapCancelDistSq) {
                                     cancelledByMovement = true
                                     longPressJob?.cancel()
                                     currentOnHideKeyPreview()

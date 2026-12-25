@@ -927,9 +927,18 @@ fun SwipeFeedbackSettingsScreen(
 @Composable
 fun WritingAssistSettingsScreen(
     settings: KeyboardSettings = KeyboardSettings(),
+    appCheckStatus: com.example.firebase.AppCheckBridgeStatus = com.example.firebase.AppCheckBridgeStatus("Debug Token Bridge", null, null),
+    aiTestState: com.example.viewmodel.AiTestUiState = com.example.viewmodel.AiTestUiState.Idle,
+    onRefreshAppCheck: () -> Unit = {},
+    onApplyCustomToken: (String) -> Unit = {},
+    onResetAppCheckToken: () -> Unit = {},
+    onTestAiConnection: () -> Unit = {},
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit = {},
     onBack: () -> Unit
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        onRefreshAppCheck()
+    }
     SettingsSubScaffold("Writing assist", onBack) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
@@ -1062,6 +1071,17 @@ fun WritingAssistSettingsScreen(
             }
 
             item {
+                AiVerificationBridgeCard(
+                    status = appCheckStatus,
+                    aiTestState = aiTestState,
+                    onRefresh = onRefreshAppCheck,
+                    onApplyToken = onApplyCustomToken,
+                    onResetToken = onResetAppCheckToken,
+                    onTestConnection = onTestAiConnection
+                )
+            }
+
+            item {
                 SettingsGroupCard {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Writing Assist & Auto Pilot", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -1071,6 +1091,163 @@ fun WritingAssistSettingsScreen(
                             fontSize = 14.sp
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiVerificationBridgeCard(
+    status: com.example.firebase.AppCheckBridgeStatus,
+    aiTestState: com.example.viewmodel.AiTestUiState,
+    onRefresh: () -> Unit,
+    onApplyToken: (String) -> Unit,
+    onResetToken: () -> Unit,
+    onTestConnection: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var tokenInput by remember(status.customToken) { mutableStateOf(status.customToken.orEmpty()) }
+    val tokenText = status.activeToken?.takeIf { it.isNotBlank() }
+
+    Column {
+        SectionLabel("App Check Debug Token")
+        SettingsGroupCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = "App Check",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("جسر التحقق للذكاء الاصطناعي", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(status.activeMode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh token")
+                    }
+                }
+
+                // Active Token Display + Copy button
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("التوكن النشط:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(
+                                    text = tokenText ?: "غير متوفر بعد (أعد الفتح بعد فك القفل)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (tokenText != null) {
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("App Check Debug Token", tokenText))
+                                    Toast.makeText(context, "تم نسخ التوكن", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy token", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Paste custom token input
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text("لصق Debug Token مخصص", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = tokenInput.isNotBlank(),
+                        onClick = {
+                            onApplyToken(tokenInput)
+                            Toast.makeText(context, "تم حفظ وتطبيق التوكن", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Apply", fontSize = 13.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            tokenInput = ""
+                            onResetToken()
+                            Toast.makeText(context, "تم إعادة التعيين للوضع الافتراضي", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Reset", fontSize = 13.sp)
+                    }
+                }
+
+                Button(
+                    onClick = onTestConnection,
+                    enabled = aiTestState !is com.example.viewmodel.AiTestUiState.Testing,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (aiTestState is com.example.viewmodel.AiTestUiState.Testing) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("جاري اختبار الاتصال...", fontSize = 13.sp)
+                    } else {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("اختبار اتصال الذكاء الاصطناعي", fontSize = 13.sp)
+                    }
+                }
+
+                when (aiTestState) {
+                    is com.example.viewmodel.AiTestUiState.Success -> Text(
+                        text = "✅ ${aiTestState.message}",
+                        fontSize = 12.sp,
+                        color = Color(0xFF16A34A)
+                    )
+                    is com.example.viewmodel.AiTestUiState.Error -> Text(
+                        text = "❌ ${aiTestState.message}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    else -> Unit
                 }
             }
         }
