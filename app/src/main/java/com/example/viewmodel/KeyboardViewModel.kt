@@ -33,13 +33,6 @@ import com.example.data.SavedSnippet
 import com.example.data.SwipeControlMode
 import com.example.data.TextShortcut
 import com.example.data.ToolbarAction
-import com.example.firebase.AppCheckBridgeStatus
-import com.example.firebase.applyCustomDebugToken
-import com.example.firebase.ensureAppCheckConfigured
-import com.example.firebase.getAppCheckBridgeStatus
-import com.example.firebase.resetAppCheckBridge
-import com.example.firebase.setAppCheckProviderMode
-import com.example.ime.SmartKeyChatReaderService
 import com.example.ui.theme.EmojiVisualStyle
 import com.example.ui.theme.KeyShapeStyle
 import com.example.ui.theme.KeyboardKeycapFont
@@ -205,14 +198,14 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     private val _voiceRmsDb = MutableStateFlow(0f)
     val voiceRmsDb: StateFlow<Float> = _voiceRmsDb.asStateFlow()
 
-    private val _apkExtractState = MutableStateFlow<ApkExtractUiState>(ApkExtractUiState.Idle)
-    val apkExtractState: StateFlow<ApkExtractUiState> = _apkExtractState.asStateFlow()
-
-    private val _appCheckStatus = MutableStateFlow(getAppCheckBridgeStatus(application))
-    val appCheckStatus: StateFlow<AppCheckBridgeStatus> = _appCheckStatus.asStateFlow()
+    private val _appCheckStatus = MutableStateFlow(com.example.firebase.getAppCheckBridgeStatus(application))
+    val appCheckBridgeStatus: StateFlow<com.example.firebase.AppCheckBridgeStatus> = _appCheckStatus.asStateFlow()
 
     private val _aiTestState = MutableStateFlow<AiTestUiState>(AiTestUiState.Idle)
     val aiTestState: StateFlow<AiTestUiState> = _aiTestState.asStateFlow()
+
+    private val _apkExtractState = MutableStateFlow<ApkExtractUiState>(ApkExtractUiState.Idle)
+    val apkExtractState: StateFlow<ApkExtractUiState> = _apkExtractState.asStateFlow()
 
     private val _activeNudge = MutableStateFlow<NowNudgeSuggestion?>(null)
     val activeNudge: StateFlow<NowNudgeSuggestion?> = _activeNudge.asStateFlow()
@@ -591,90 +584,12 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun buildScreenContextDigest(userDraft: String = _composerValue.value.text.trim()): String = buildString {
-        val appLabel = SmartKeyChatReaderService.activeAppLabel.value
-        val chatTitle = SmartKeyChatReaderService.chatTitle.value
-        val summary = SmartKeyChatReaderService.screenSummary.value
-        val msgs = SmartKeyChatReaderService.messages.value
-        val snippets = SmartKeyChatReaderService.screenSnippets.value
-        val draftHint = userDraft.ifBlank { SmartKeyChatReaderService.editorDraftHint.value }
-        if (appLabel.isNotBlank()) appendLine("App: $appLabel")
-        if (chatTitle.isNotBlank()) appendLine("Screen / Chat / URL: $chatTitle")
-        if (summary.isNotBlank()) {
-            appendLine(summary)
-        } else {
-            if (msgs.isNotEmpty()) {
-                appendLine("Messages:")
-                msgs.takeLast(12).forEach { m ->
-                    appendLine((if (m.isOutgoing) "Me: " else "Them: ") + m.text)
-                }
-            }
-            if (snippets.isNotEmpty()) {
-                appendLine("Visible Screen Text:")
-                snippets.take(18).forEach { appendLine("- $it") }
-            }
-        }
-        if (draftHint.isNotBlank()) {
-            appendLine("User current draft in input field: ${draftHint.take(400)}")
-        }
-    }.trim()
-
-    fun refreshAppCheckStatus() {
-        _appCheckStatus.value = getAppCheckBridgeStatus(getApplication())
-    }
-
-    fun applyCustomDebugToken(token: String) {
-        if (token.isBlank()) return
-        applyCustomDebugToken(getApplication(), token)
-        refreshAppCheckStatus()
-        _aiTestState.value = AiTestUiState.Idle
-    }
-
-    fun setAppCheckProviderMode(mode: String) {
-        setAppCheckProviderMode(getApplication(), mode)
-        refreshAppCheckStatus()
-        _aiTestState.value = AiTestUiState.Idle
-    }
-
-    fun resetAppCheckBridgeToDefault() {
-        resetAppCheckBridge(getApplication())
-        refreshAppCheckStatus()
-        _aiTestState.value = AiTestUiState.Idle
-    }
-
-    fun testAiConnection() {
-        if (_aiTestState.value is AiTestUiState.Testing) return
-        viewModelScope.launch {
-            _aiTestState.value = AiTestUiState.Testing
-            ensureAppCheckConfigured(getApplication())
-            refreshAppCheckStatus()
-            aiAssistant.testAiConnection()
-                .onSuccess { msg ->
-                    _aiTestState.value = AiTestUiState.Success(msg)
-                }
-                .onFailure { err ->
-                    _aiTestState.value = AiTestUiState.Error(
-                        err.localizedMessage ?: "فشل التحقق من اتصال الذكاء الاصطناعي"
-                    )
-                }
-        }
-    }
-
     fun runWritingAssist(inputText: String, style: WritingAssistStyle) {
-        ensureAppCheckConfigured(getApplication())
-        SmartKeyChatReaderService.refreshSnapshot()
         val current = _composerValue.value
         val selStart = current.selection.min.coerceIn(0, current.text.length)
         val selEnd = current.selection.max.coerceIn(0, current.text.length)
         val selected = if (selEnd > selStart) current.text.substring(selStart, selEnd) else ""
-        val screenDigest = buildScreenContextDigest(inputText)
-        val target = when {
-            selected.isNotBlank() -> selected
-            style == WritingAssistStyle.SUMMARISE && inputText.trim().length < 25 && screenDigest.isNotBlank() -> screenDigest
-            inputText.isNotBlank() -> inputText
-            screenDigest.isNotBlank() -> screenDigest
-            else -> ""
-        }
+        val target = selected.ifBlank { inputText }
         if (target.isBlank()) {
             _writingAssistState.value = AiUiState.Error("Type or select some text first to use Writing Assist.")
             return
@@ -684,8 +599,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             aiAssistant.streamWritingAssist(
                 text = target,
                 style = style,
-                persona = settings.value.aiAssistantPersona,
-                screenContext = screenDigest
+                persona = settings.value.aiAssistantPersona
             ).collect { state ->
                 _writingAssistState.value = state
             }
@@ -697,16 +611,12 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             _writingAssistState.value = AiUiState.Error("Enter a topic or message request.")
             return
         }
-        ensureAppCheckConfigured(getApplication())
-        SmartKeyChatReaderService.refreshSnapshot()
-        val screenDigest = buildScreenContextDigest()
         assistJob?.cancel()
         assistJob = viewModelScope.launch {
             aiAssistant.streamWritingAssist(
                 text = prompt,
                 style = style,
-                persona = settings.value.aiAssistantPersona,
-                screenContext = screenDigest
+                persona = settings.value.aiAssistantPersona
             ).collect { state ->
                 _writingAssistState.value = state
             }
@@ -719,20 +629,12 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             _suggestedRepliesState.value = SuggestedRepliesUiState.Error("Paste or type the message you want to reply to.")
             return
         }
-        ensureAppCheckConfigured(getApplication())
-        SmartKeyChatReaderService.refreshSnapshot()
-        val screenDigest = buildScreenContextDigest()
-        val appName = SmartKeyChatReaderService.activeAppLabel.value
-        val titleName = SmartKeyChatReaderService.chatTitle.value
         repliesJob?.cancel()
         repliesJob = viewModelScope.launch {
             _suggestedRepliesState.value = SuggestedRepliesUiState.Loading
             _suggestedRepliesState.value = aiAssistant.generateSuggestedReplies(
                 incomingMessage = target,
-                persona = settings.value.aiAssistantPersona,
-                screenContext = screenDigest,
-                appLabel = appName,
-                chatTitle = titleName
+                persona = settings.value.aiAssistantPersona
             )
         }
     }
@@ -1041,8 +943,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         quickIntent: String = "",
         variationSalt: Int = 0
     ) {
-        ensureAppCheckConfigured(getApplication())
-        SmartKeyChatReaderService.refreshSnapshot()
         val s = settings.value
         val persona = s.aiAssistantPersona
         // Fixed: cleanly separate normal Auto Pilot from Crazy Auto Pilot!
@@ -1053,15 +953,9 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             AutoPilotVibe.fromStored(s.autoPilotVibe, isCrazy = false)
         }
         val dialect = AutoPilotDialect.fromStored(s.autoPilotDialect)
-        val screenMsgs = SmartKeyChatReaderService.messages.value
-        val appName = SmartKeyChatReaderService.activeAppLabel.value
-        val titleName = SmartKeyChatReaderService.chatTitle.value
-        val summary = SmartKeyChatReaderService.screenSummary.value
-        val snippets = SmartKeyChatReaderService.screenSnippets.value
-        val draftHint = SmartKeyChatReaderService.editorDraftHint.value
+        val screenMsgs = com.example.ime.SmartKeyChatReaderService.messages.value
         val latestIncoming = screenMsgs.lastOrNull { !it.isOutgoing }?.text
             ?: screenMsgs.lastOrNull()?.text.orEmpty()
-        val latestSnippet = snippets.firstOrNull { it.length >= 6 }.orEmpty()
         val latestClip = s.clipboardItems.firstOrNull { it.imagePath == null && it.text.isNotBlank() }?.text.orEmpty()
         val messageToReply = incomingMessage.trim().ifBlank {
             val cv = _composerValue.value
@@ -1072,8 +966,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 latestIncoming.isNotBlank() -> latestIncoming
                 selected.isNotBlank() -> selected
                 cv.text.isNotBlank() -> cv.text.lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
-                latestSnippet.isNotBlank() -> latestSnippet
-                summary.isNotBlank() -> summary.take(400)
                 latestClip.isNotBlank() -> latestClip
                 else -> "مرحباً! شو الأخبار اليوم؟"
             }
@@ -1099,11 +991,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 chaosLevel = s.autoPilotChaosLevel,
                 quickIntent = quickIntent,
                 variationSalt = variationSalt,
-                conversationContext = conversationContext,
-                appLabel = appName,
-                chatTitle = titleName,
-                screenSummary = summary,
-                userDraft = _composerValue.value.text.trim().ifBlank { draftHint }
+                conversationContext = conversationContext
             ).collect { state ->
                 if (state is AutoPilotUiState.DraftReady && (s.autoPilotAutoSend || !s.autoPilotReviewBeforeInsert)) {
                     insertAutoPilotDraft(state.text, autoSend = s.autoPilotAutoSend)
@@ -1145,6 +1033,51 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         autoPilotJob?.cancel()
         autoPilotJob = null
         _autoPilotState.value = AutoPilotUiState.Idle
+    }
+
+    fun refreshAppCheckStatus() {
+        _appCheckStatus.value = com.example.firebase.getAppCheckBridgeStatus(getApplication())
+    }
+
+    fun applyCustomDebugToken(token: String) {
+        com.example.firebase.applyCustomDebugToken(getApplication(), token)
+        refreshAppCheckStatus()
+    }
+
+    fun resetAppCheckBridgeToDefault() {
+        com.example.firebase.resetAppCheckBridge(getApplication())
+        refreshAppCheckStatus()
+    }
+
+    fun setAppCheckProviderMode(mode: String) {
+        com.example.firebase.setAppCheckProviderMode(getApplication(), mode)
+        refreshAppCheckStatus()
+    }
+
+    fun testAiConnection() {
+        if (_aiTestState.value is AiTestUiState.Testing) return
+        viewModelScope.launch {
+            com.example.firebase.ensureAppCheckConfigured(getApplication())
+            refreshAppCheckStatus()
+            _aiTestState.value = AiTestUiState.Testing
+            val res = aiAssistant.testAiConnection()
+            res.onSuccess { msg ->
+                _aiTestState.value = AiTestUiState.Success(msg)
+            }.onFailure { err ->
+                val rawMsg = err.localizedMessage.orEmpty()
+                val friendlyMsg = when {
+                    "app check" in rawMsg.lowercase() || "403" in rawMsg ->
+                        "خطأ بالتحقق (403 App Check): انسخ رمز التحقق المعروض بالأعلى وأضفه في Firebase Console تحت App Check -> Manage debug tokens، أو ألصق رمزاً مسجلاً واضغط تطبيق."
+                    "quota" in rawMsg.lowercase() || "429" in rawMsg ->
+                        "تم بلوغ حد الطلبات السحابية المؤقت (429 Quota). انتظر قليلاً وجرب مجدداً."
+                    "timeout" in rawMsg.lowercase() || "network" in rawMsg.lowercase() ->
+                        "انتهت مهلة الاتصال بالخادم. تحقق من اتصال هاتفك بالإنترنت."
+                    else ->
+                        "فشل الاتصال: ${rawMsg.ifBlank { "حدث خطأ غير متوقع" }}"
+                }
+                _aiTestState.value = AiTestUiState.Error(friendlyMsg)
+            }
+        }
     }
 
     fun syncSystemClipboard() {

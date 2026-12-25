@@ -494,8 +494,6 @@ fun AutoPilotCockpitPanel(
     latestCopiedText: String,
     detectedMessages: List<com.example.ime.DetectedChatMessage> = emptyList(),
     detectedAppLabel: String = "",
-    detectedChatTitle: String = "",
-    detectedScreenSnippets: List<String> = emptyList(),
     chatReaderConnected: Boolean = false,
     autoPilotState: AutoPilotUiState,
     onSelectCrazyMode: (Boolean) -> Unit,
@@ -525,7 +523,6 @@ fun AutoPilotCockpitPanel(
         selectedMessageId != null && selectedDetected != null -> selectedDetected.text
         customSourceOverride.isNotBlank() -> customSourceOverride
         selectedDetected != null -> selectedDetected.text
-        detectedScreenSnippets.isNotEmpty() -> detectedScreenSnippets.first()
         sourceMessagePreview.isNotBlank() -> sourceMessagePreview
         else -> latestCopiedText
     }
@@ -923,20 +920,14 @@ fun AutoPilotCockpitPanel(
                                     .clip(CircleShape)
                                     .background(if (chatReaderConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
                             )
-                            val appHeader = listOf(detectedAppLabel, detectedChatTitle)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" • ")
-                                .ifBlank { "Live" }
                             Text(
                                 text = when {
                                     chatReaderConnected && detectedMessages.isNotEmpty() ->
-                                        "المحادثة ($appHeader) • اختر الرسالة للرد عليها:"
-                                    chatReaderConnected && detectedScreenSnippets.isNotEmpty() ->
-                                        "محتوى الشاشة ($appHeader) • اختر نصاً:"
+                                        "المحادثة (${detectedAppLabel.ifBlank { "Live" }}) • اختر الرسالة للرد عليها:"
                                     chatReaderConnected ->
-                                        "قارئ الشاشة فعّال ($appHeader) — افتح محتوى أو حدّث"
+                                        "قارئ المحادثة فعّال — افتح محادثة أو حدّث"
                                     else ->
-                                        "فعّل قارئ الشاشة لقراءة المحادثات والصفحات تلقائياً"
+                                        "فعّل قارئ المحادثة لقراءة الرسائل تلقائياً"
                                 },
                                 color = Color.White.copy(alpha = 0.85f),
                                 fontSize = 10.sp,
@@ -1019,32 +1010,6 @@ fun AutoPilotCockpitPanel(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                    }
-                                }
-                            }
-                        } else if (detectedScreenSnippets.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                items(detectedScreenSnippets.take(8)) { snippet ->
-                                    val isSelectedSnippet = effectiveSource == snippet
-                                    Surface(
-                                        shape = RoundedCornerShape(11.dp),
-                                        color = if (isSelectedSnippet) accentPrimary.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.10f),
-                                        border = BorderStroke(
-                                            width = if (isSelectedSnippet) 1.3.dp else 0.6.dp,
-                                            color = if (isSelectedSnippet) accentGlow else Color.White.copy(alpha = 0.16f)
-                                        ),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .clickable { customSourceOverride = snippet }
-                                    ) {
-                                        Text(
-                                            text = snippet.take(36) + if (snippet.length > 36) "…" else "",
-                                            color = Color.White,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                        )
                                     }
                                 }
                             }

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/smartkey_syria_icon"
+        android:drawable="@drawable/smartkey_icon_fg_1798045453787"
         android:gravity="center" />
 </layer-list>

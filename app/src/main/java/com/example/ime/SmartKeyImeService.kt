@@ -17,8 +17,6 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.ExtractedTextRequest
-import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -131,54 +129,6 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
     private var voiceRmsState = mutableFloatStateOf(0f)
     private var ignoringCancelError = false
     private var activeOutputFontStyle = OutputFontStyle.NORMAL
-
-    private enum class AssistReplaceMode { NONE, SELECTION, FULL_EDITOR }
-
-    private fun readFullEditorText(ic: InputConnection?): String {
-        if (ic == null) return ""
-        val extracted = runCatching {
-            ic.getExtractedText(
-                ExtractedTextRequest().apply {
-                    hintMaxChars = 4000
-                    hintMaxLines = 120
-                },
-                0
-            )?.text?.toString()
-        }.getOrNull()
-        if (!extracted.isNullOrBlank()) return extracted
-        val before = ic.getTextBeforeCursor(1500, 0)?.toString().orEmpty()
-        val after = ic.getTextAfterCursor(1500, 0)?.toString().orEmpty()
-        return before + after
-    }
-
-    private fun buildScreenContextDigest(
-        screenMsgs: List<DetectedChatMessage>,
-        appLabel: String,
-        chatTitle: String,
-        screenSummary: String,
-        snippets: List<String>,
-        userDraft: String
-    ): String = buildString {
-        if (appLabel.isNotBlank()) appendLine("App: $appLabel")
-        if (chatTitle.isNotBlank()) appendLine("Screen / Chat / URL: $chatTitle")
-        if (screenSummary.isNotBlank()) {
-            appendLine(screenSummary)
-        } else {
-            if (screenMsgs.isNotEmpty()) {
-                appendLine("Messages:")
-                screenMsgs.takeLast(12).forEach { m ->
-                    appendLine((if (m.isOutgoing) "Me: " else "Them: ") + m.text)
-                }
-            }
-            if (snippets.isNotEmpty()) {
-                appendLine("Visible Screen Text:")
-                snippets.take(18).forEach { appendLine("- $it") }
-            }
-        }
-        if (userDraft.isNotBlank()) {
-            appendLine("User current draft in input field: $userDraft")
-        }
-    }.trim()
 
     private fun clearNudges() {
         activeNudgeState.value = null
@@ -307,7 +257,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         val styled = KeyboardFontEngine.transform(spoken, activeOutputFontStyle)
                         currentInputConnection?.commitText("$styled ", 1)
                         extractedBeforeCursorState.value =
-                            currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty()
+                            currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
                     }
                     if (userWantsVoiceActive) {
                         scheduleContinuousVoiceRestart(120L)
@@ -404,8 +354,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
         super.onWindowShown()
         ensureAppCheckConfigured(this)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-        extractedBeforeCursorState.value = currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty()
-        SmartKeyChatReaderService.refreshSnapshot()
+        extractedBeforeCursorState.value = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         syncClipboardAndMaybeNudge()
     }
 
@@ -516,8 +465,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         editorInfoState.value = info
         updateEnterActionFromEditor(info)
-        extractedBeforeCursorState.value = currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty()
-        SmartKeyChatReaderService.refreshSnapshot()
+        extractedBeforeCursorState.value = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         StickerRepository.reload(this)
         IosEmojiFontManager.ensureLoaded(this)
         IosTypographyFontManager.ensureLoaded(this)
@@ -538,7 +486,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastExtractedAt < 45L && oldSelStart == newSelStart && oldSelEnd == newSelEnd) return
         lastExtractedAt = now
-        val latest = currentInputConnection?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        val latest = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
         if (latest != extractedBeforeCursorState.value) {
             extractedBeforeCursorState.value = latest
         }
@@ -609,23 +557,15 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                 var suggestedRepliesState by remember { mutableStateOf<SuggestedRepliesUiState>(SuggestedRepliesUiState.Idle) }
                 var autoPilotState by remember { mutableStateOf<AutoPilotUiState>(AutoPilotUiState.Idle) }
                 var autoPilotJob by remember { mutableStateOf<Job?>(null) }
-                var assistJob by remember { mutableStateOf<Job?>(null) }
-                var repliesJob by remember { mutableStateOf<Job?>(null) }
-                var translateJob by remember { mutableStateOf<Job?>(null) }
-                var handwritingJob by remember { mutableStateOf<Job?>(null) }
                 var lastAutoPilotSource by remember { mutableStateOf("") }
                 var lastAutoPilotIntent by remember { mutableStateOf("") }
                 var lastAutoPilotIsCrazy by remember { mutableStateOf(false) }
                 var autoPilotVariation by remember { mutableStateOf(0) }
                 val detectedChatMessages by SmartKeyChatReaderService.messages.collectAsState()
                 val detectedAppLabel by SmartKeyChatReaderService.activeAppLabel.collectAsState()
-                val detectedChatTitle by SmartKeyChatReaderService.chatTitle.collectAsState()
-                val detectedScreenSummary by SmartKeyChatReaderService.screenSummary.collectAsState()
-                val detectedScreenSnippets by SmartKeyChatReaderService.screenSnippets.collectAsState()
-                val detectedDraftHint by SmartKeyChatReaderService.editorDraftHint.collectAsState()
                 val chatReaderConnected by SmartKeyChatReaderService.isConnected.collectAsState()
                 val customStickers by StickerRepository.stickers.collectAsState()
-                var assistReplaceMode by remember { mutableStateOf(AssistReplaceMode.NONE) }
+                var lastAssistUsedSelection by remember { mutableStateOf(false) }
                 var translationState by remember { mutableStateOf<AiUiState>(AiUiState.Idle) }
                 var handwritingState by remember { mutableStateOf<AiUiState>(AiUiState.Idle) }
 
@@ -663,7 +603,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
 
                 fun refreshExtractedText() {
                     extractedBeforeCursorState.value =
-                        currentInputConnection?.getTextBeforeCursor(300, 0)?.toString().orEmpty()
+                        currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
                 }
 
                 fun commitInput(text: String) {
@@ -797,7 +737,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             }
                         },
                         onDismissNudge = { clearNudges() },
-                        allowPopups = true,
+                        allowPopups = false,
                         inSystemIme = true,
                         onKeyCommit = ::commitInput,
                         onCommitSwipeWord = { word ->
@@ -883,12 +823,6 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         onPanelChange = { panel ->
                             clearNudges()
                             refreshExtractedText()
-                            if (panel == KeyboardPanel.WRITING_ASSIST ||
-                                panel == KeyboardPanel.TRANSLATE ||
-                                panel == KeyboardPanel.AUTO_PILOT
-                            ) {
-                                SmartKeyChatReaderService.refreshSnapshot()
-                            }
                             if (panel == KeyboardPanel.CLIPBOARD) {
                                 scope.launch {
                                     ClipboardSyncManager.syncFromSystemClipboard(
@@ -993,65 +927,19 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         },
                         onRunWritingAssist = { style ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            SmartKeyChatReaderService.refreshSnapshot()
                             refreshExtractedText()
-                            val ic = currentInputConnection
-                            val selected = ic?.getSelectedText(0)?.toString().orEmpty().trim()
-                            val fullEditor = readFullEditorText(ic).trim()
-                            val screenMsgs = SmartKeyChatReaderService.messages.value
-                            val appName = SmartKeyChatReaderService.activeAppLabel.value
-                            val titleName = SmartKeyChatReaderService.chatTitle.value
-                            val summary = SmartKeyChatReaderService.screenSummary.value
-                            val snippets = SmartKeyChatReaderService.screenSnippets.value
-                            val draftHint = SmartKeyChatReaderService.editorDraftHint.value
-                            val screenDigest = buildScreenContextDigest(
-                                screenMsgs = screenMsgs,
-                                appLabel = appName,
-                                chatTitle = titleName,
-                                screenSummary = summary,
-                                snippets = snippets,
-                                userDraft = fullEditor.ifBlank { draftHint }
-                            )
-                            val latestClip = settings.clipboardItems.firstOrNull {
-                                it.imagePath == null && it.text.isNotBlank()
-                            }?.text.orEmpty().trim()
-
-                            val target = when {
-                                selected.isNotBlank() -> {
-                                    assistReplaceMode = AssistReplaceMode.SELECTION
-                                    selected
-                                }
-                                style == com.example.ai.WritingAssistStyle.SUMMARISE &&
-                                    fullEditor.length < 25 &&
-                                    screenDigest.isNotBlank() -> {
-                                    assistReplaceMode = AssistReplaceMode.NONE
-                                    screenDigest
-                                }
-                                fullEditor.isNotBlank() -> {
-                                    assistReplaceMode = AssistReplaceMode.FULL_EDITOR
-                                    fullEditor
-                                }
-                                screenDigest.isNotBlank() -> {
-                                    assistReplaceMode = AssistReplaceMode.NONE
-                                    screenDigest
-                                }
-                                latestClip.isNotBlank() -> {
-                                    assistReplaceMode = AssistReplaceMode.NONE
-                                    latestClip
-                                }
-                                else -> ""
-                            }
+                            val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                            lastAssistUsedSelection = selected.isNotBlank()
+                            val target = selected.ifBlank { currentBeforeCursor }
                             if (target.isBlank()) {
-                                writingAssistState = AiUiState.Error("اكتب نصاً أو افتح محادثة/صفحة ليقرأها الذكاء الاصطناعي.")
+                                writingAssistState = AiUiState.Error("Type or select text first to use Writing Assist.")
                                 return@SmartKeyKeyboardView
                             }
-                            assistJob?.cancel()
-                            assistJob = scope.launch {
+                            scope.launch {
                                 aiAssistant.streamWritingAssist(
                                     text = target,
                                     style = style,
-                                    persona = settings.aiAssistantPersona,
-                                    screenContext = screenDigest
+                                    persona = settings.aiAssistantPersona
                                 ).collect {
                                     writingAssistState = it
                                 }
@@ -1060,25 +948,12 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         onRunWritingAssistWithPrompt = { prompt, style ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
                             val target = prompt.ifBlank { return@SmartKeyKeyboardView }
-                            SmartKeyChatReaderService.refreshSnapshot()
-                            val ic = currentInputConnection
-                            val fullEditor = readFullEditorText(ic).trim()
-                            val screenDigest = buildScreenContextDigest(
-                                screenMsgs = SmartKeyChatReaderService.messages.value,
-                                appLabel = SmartKeyChatReaderService.activeAppLabel.value,
-                                chatTitle = SmartKeyChatReaderService.chatTitle.value,
-                                screenSummary = SmartKeyChatReaderService.screenSummary.value,
-                                snippets = SmartKeyChatReaderService.screenSnippets.value,
-                                userDraft = fullEditor.ifBlank { SmartKeyChatReaderService.editorDraftHint.value }
-                            )
-                            assistReplaceMode = AssistReplaceMode.NONE
-                            assistJob?.cancel()
-                            assistJob = scope.launch {
+                            lastAssistUsedSelection = false
+                            scope.launch {
                                 aiAssistant.streamWritingAssist(
                                     text = target,
                                     style = style,
-                                    persona = settings.aiAssistantPersona,
-                                    screenContext = screenDigest
+                                    persona = settings.aiAssistantPersona
                                 ).collect {
                                     writingAssistState = it
                                 }
@@ -1087,59 +962,30 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         suggestedRepliesState = suggestedRepliesState,
                         onRunSuggestedReplies = { incoming ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            SmartKeyChatReaderService.refreshSnapshot()
-                            val fullEditor = readFullEditorText(currentInputConnection).trim()
-                            val screenDigest = buildScreenContextDigest(
-                                screenMsgs = SmartKeyChatReaderService.messages.value,
-                                appLabel = SmartKeyChatReaderService.activeAppLabel.value,
-                                chatTitle = SmartKeyChatReaderService.chatTitle.value,
-                                screenSummary = SmartKeyChatReaderService.screenSummary.value,
-                                snippets = SmartKeyChatReaderService.screenSnippets.value,
-                                userDraft = fullEditor.ifBlank { SmartKeyChatReaderService.editorDraftHint.value }
-                            )
-                            val appName = SmartKeyChatReaderService.activeAppLabel.value
-                            val titleName = SmartKeyChatReaderService.chatTitle.value
-                            repliesJob?.cancel()
-                            repliesJob = scope.launch {
+                            scope.launch {
                                 suggestedRepliesState = SuggestedRepliesUiState.Loading
                                 suggestedRepliesState = aiAssistant.generateSuggestedReplies(
                                     incomingMessage = incoming,
-                                    persona = settings.aiAssistantPersona,
-                                    screenContext = screenDigest,
-                                    appLabel = appName,
-                                    chatTitle = titleName
+                                    persona = settings.aiAssistantPersona
                                 )
                             }
                         },
                         onResetWritingAssist = {
-                            assistJob?.cancel()
-                            repliesJob?.cancel()
                             writingAssistState = AiUiState.Idle
                             suggestedRepliesState = SuggestedRepliesUiState.Idle
                         },
                         onApplyAiText = { newText ->
                             val ic = currentInputConnection ?: return@SmartKeyKeyboardView
                             val hasSelected = !ic.getSelectedText(0).isNullOrEmpty()
-                            when {
-                                assistReplaceMode == AssistReplaceMode.SELECTION && hasSelected -> {
-                                    ic.commitText(newText, 1)
-                                }
-                                assistReplaceMode == AssistReplaceMode.FULL_EDITOR -> {
-                                    val beforeLen = ic.getTextBeforeCursor(1500, 0)?.length ?: 0
-                                    val afterLen = ic.getTextAfterCursor(1500, 0)?.length ?: 0
-                                    if (beforeLen > 0 || afterLen > 0) {
-                                        ic.deleteSurroundingText(beforeLen, afterLen)
-                                    }
-                                    ic.commitText(newText, 1)
-                                }
-                                else -> {
-                                    ic.commitText(newText, 1)
-                                }
+                            if (lastAssistUsedSelection && hasSelected) {
+                                ic.commitText(newText, 1)
+                            } else {
+                                ic.deleteSurroundingText(currentBeforeCursor.length, 0)
+                                ic.commitText(newText, 1)
                             }
                             writingAssistState = AiUiState.Idle
-                            assistReplaceMode = AssistReplaceMode.NONE
+                            lastAssistUsedSelection = false
                             activePanel = KeyboardPanel.ALPHA
-                            refreshExtractedText()
                         },
                         onUpdateTranslationLangs = { src, dst ->
                             scope.launch {
@@ -1148,8 +994,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         },
                         onRunTranslation = { txt, src, dst ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            translateJob?.cancel()
-                            translateJob = scope.launch {
+                            scope.launch {
                                 aiAssistant.streamTranslation(txt, src, dst).collect {
                                     translationState = it
                                 }
@@ -1245,8 +1090,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         },
                         onRecognizeHandwriting = { bmp ->
                             ensureAppCheckConfigured(this@SmartKeyImeService)
-                            handwritingJob?.cancel()
-                            handwritingJob = scope.launch {
+                            scope.launch {
                                 handwritingState = AiUiState.Loading
                                 handwritingState = aiAssistant.recognizeHandwriting(bmp, settings.handwritingLanguage)
                             }
@@ -1375,9 +1219,6 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                         autoPilotState = autoPilotState,
                         detectedChatMessages = detectedChatMessages,
                         detectedAppLabel = detectedAppLabel,
-                        detectedChatTitle = detectedChatTitle,
-                        detectedScreenSummary = detectedScreenSummary,
-                        detectedScreenSnippets = detectedScreenSnippets,
                         chatReaderConnected = chatReaderConnected,
                         onRefreshChatMessages = { SmartKeyChatReaderService.refreshSnapshot() },
                         onEnableChatReader = { SmartKeyChatReaderService.openAccessibilitySettings(this@SmartKeyImeService) },
@@ -1391,23 +1232,15 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             SmartKeyChatReaderService.refreshSnapshot()
                             val ic = currentInputConnection
                             val selected = ic?.getSelectedText(0)?.toString().orEmpty().trim()
-                            val fullEditor = readFullEditorText(ic).trim()
+                            val before = ic?.getTextBeforeCursor(250, 0)?.toString().orEmpty().trim()
                             val screenMsgs = SmartKeyChatReaderService.messages.value
-                            val appName = SmartKeyChatReaderService.activeAppLabel.value
-                            val titleName = SmartKeyChatReaderService.chatTitle.value
-                            val summary = SmartKeyChatReaderService.screenSummary.value
-                            val snippets = SmartKeyChatReaderService.screenSnippets.value
-                            val draftHint = SmartKeyChatReaderService.editorDraftHint.value
                             val latestIncoming = screenMsgs.lastOrNull { !it.isOutgoing }?.text
                                 ?: screenMsgs.lastOrNull()?.text.orEmpty()
-                            val latestSnippet = snippets.firstOrNull { it.length >= 6 }.orEmpty()
                             val latestClip = settings.clipboardItems.firstOrNull { it.imagePath == null && it.text.isNotBlank() }?.text.orEmpty().trim()
                             val targetMsg = when {
                                 latestIncoming.isNotBlank() -> latestIncoming
                                 selected.isNotBlank() -> selected
-                                fullEditor.isNotBlank() -> fullEditor
-                                latestSnippet.isNotBlank() -> latestSnippet
-                                summary.isNotBlank() -> summary.take(400)
+                                before.isNotBlank() -> before
                                 latestClip.isNotBlank() -> latestClip
                                 else -> "مرحباً! شو الأخبار؟"
                             }
@@ -1434,11 +1267,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                     vibe = vibe,
                                     dialect = dialect,
                                     chaosLevel = settings.autoPilotChaosLevel,
-                                    conversationContext = threadContext,
-                                    appLabel = appName,
-                                    chatTitle = titleName,
-                                    screenSummary = summary,
-                                    userDraft = fullEditor.ifBlank { draftHint }
+                                    conversationContext = threadContext
                                 ).collect { st ->
                                     if (st is AutoPilotUiState.DraftReady && (settings.autoPilotAutoSend || !settings.autoPilotReviewBeforeInsert)) {
                                         val styled = KeyboardFontEngine.transform(st.text, activeOutputFontStyle)
@@ -1474,24 +1303,16 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             SmartKeyChatReaderService.refreshSnapshot()
                             val ic = currentInputConnection
                             val selected = ic?.getSelectedText(0)?.toString().orEmpty().trim()
-                            val fullEditor = readFullEditorText(ic).trim()
+                            val before = ic?.getTextBeforeCursor(250, 0)?.toString().orEmpty().trim()
                             val screenMsgs = SmartKeyChatReaderService.messages.value
-                            val appName = SmartKeyChatReaderService.activeAppLabel.value
-                            val titleName = SmartKeyChatReaderService.chatTitle.value
-                            val summary = SmartKeyChatReaderService.screenSummary.value
-                            val snippets = SmartKeyChatReaderService.screenSnippets.value
-                            val draftHint = SmartKeyChatReaderService.editorDraftHint.value
                             val latestIncoming = screenMsgs.lastOrNull { !it.isOutgoing }?.text
                                 ?: screenMsgs.lastOrNull()?.text.orEmpty()
-                            val latestSnippet = snippets.firstOrNull { it.length >= 6 }.orEmpty()
                             val latestClip = settings.clipboardItems.firstOrNull { it.imagePath == null && it.text.isNotBlank() }?.text.orEmpty().trim()
                             val targetMsg = sourceOverride.trim().ifBlank {
                                 when {
                                     latestIncoming.isNotBlank() -> latestIncoming
                                     selected.isNotBlank() -> selected
-                                    fullEditor.isNotBlank() -> fullEditor
-                                    latestSnippet.isNotBlank() -> latestSnippet
-                                    summary.isNotBlank() -> summary.take(400)
+                                    before.isNotBlank() -> before
                                     latestClip.isNotBlank() -> latestClip
                                     else -> "مرحباً! شو الأخبار؟"
                                 }
@@ -1522,11 +1343,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                     dialect = dialect,
                                     chaosLevel = settings.autoPilotChaosLevel,
                                     quickIntent = quickIntent,
-                                    conversationContext = threadContext,
-                                    appLabel = appName,
-                                    chatTitle = titleName,
-                                    screenSummary = summary,
-                                    userDraft = fullEditor.ifBlank { draftHint }
+                                    conversationContext = threadContext
                                 ).collect { st ->
                                     if (st is AutoPilotUiState.DraftReady && (settings.autoPilotAutoSend || !settings.autoPilotReviewBeforeInsert)) {
                                         val styled = KeyboardFontEngine.transform(st.text, activeOutputFontStyle)
@@ -1588,11 +1405,6 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                             val threadContext = SmartKeyChatReaderService.messages.value.takeLast(12).map { m ->
                                 (if (m.isOutgoing) "Me: " else "Them: ") + m.text
                             }
-                            val appName = SmartKeyChatReaderService.activeAppLabel.value
-                            val titleName = SmartKeyChatReaderService.chatTitle.value
-                            val summary = SmartKeyChatReaderService.screenSummary.value
-                            val fullEditor = readFullEditorText(currentInputConnection).trim()
-                                .ifBlank { SmartKeyChatReaderService.editorDraftHint.value }
                             autoPilotJob?.cancel()
                             autoPilotJob = scope.launch {
                                 aiAssistant.streamAutoPilotReply(
@@ -1604,11 +1416,7 @@ class SmartKeyImeService : InputMethodService(), LifecycleOwner, ViewModelStoreO
                                     chaosLevel = settings.autoPilotChaosLevel,
                                     quickIntent = lastAutoPilotIntent,
                                     variationSalt = nextVar,
-                                    conversationContext = threadContext,
-                                    appLabel = appName,
-                                    chatTitle = titleName,
-                                    screenSummary = summary,
-                                    userDraft = fullEditor
+                                    conversationContext = threadContext
                                 ).collect { st ->
                                     if (st is AutoPilotUiState.DraftReady && (settings.autoPilotAutoSend || !settings.autoPilotReviewBeforeInsert)) {
                                         val styled = KeyboardFontEngine.transform(st.text, activeOutputFontStyle)

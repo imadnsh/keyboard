@@ -70,8 +70,7 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         customTok = customPrefs.getString(CUSTOM_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
-        val defaultMode = if (BuildConfig.DEBUG) "DEBUG" else "RECAPTCHA"
-        val mode = customPrefs.getString(PROVIDER_MODE_PREF, defaultMode)
+        val mode = customPrefs.getString(PROVIDER_MODE_PREF, "DEBUG")
 
         var fbToken: String? = null
         if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
@@ -82,7 +81,7 @@ fun getAppCheckBridgeStatus(context: Context): AppCheckBridgeStatus {
 
         foundToken = customTok ?: runnerTok ?: fbToken
 
-        currentMode = if (mode == "RECAPTCHA" && !BuildConfig.DEBUG && customTok == null) {
+        currentMode = if (mode == "RECAPTCHA" && !BuildConfig.DEBUG) {
             "reCAPTCHA v3 Enterprise"
         } else if (customTok != null) {
             "Debug Token مخصص (يدوي)"
@@ -143,12 +142,11 @@ fun resetAppCheckBridge(context: Context) {
     val appCtx = context.applicationContext
     if (!UserManagerCompat.isUserUnlocked(appCtx)) return
     try {
-        val defaultMode = if (BuildConfig.DEBUG) "DEBUG" else "RECAPTCHA"
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         val runnerTok = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         customPrefs.edit()
             .remove(CUSTOM_TOKEN_PREF)
-            .putString(PROVIDER_MODE_PREF, defaultMode)
+            .putString(PROVIDER_MODE_PREF, "DEBUG")
             .commit()
 
         ensureFirebaseInitialized(appCtx)
@@ -162,9 +160,11 @@ fun resetAppCheckBridge(context: Context) {
             }
         }.commit()
 
-        appCheckConfigured = false
-        configureAppCheck(appCtx, null)
-        Log.d(TAG, "Reset App Check bridge to default state ($defaultMode).")
+        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+            DebugAppCheckProviderFactory.getInstance()
+        )
+        appCheckConfigured = true
+        Log.d(TAG, "Reset App Check bridge to default state.")
     } catch (e: Exception) {
         Log.e(TAG, "Failed to reset App Check bridge", e)
     }
@@ -196,10 +196,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 
         val customPrefs = appCtx.getSharedPreferences(BRIDGE_PREFS_NAME, Context.MODE_PRIVATE)
         if (intentToken != null) {
-            customPrefs.edit()
-                .putString(RUNNER_TOKEN_PREF, intentToken)
-                .putString(PROVIDER_MODE_PREF, "DEBUG")
-                .commit()
+            customPrefs.edit().putString(RUNNER_TOKEN_PREF, intentToken).commit()
             fbPrefs.edit().putString(DEBUG_SECRET_KEY, intentToken).commit()
             Log.d(TAG, "Captured and committed authoritative debug token from Intent extra.")
         }
@@ -209,10 +206,20 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         val runnerToken = customPrefs.getString(RUNNER_TOKEN_PREF, null)?.trim()?.takeIf { it.isNotBlank() }
         val fbStoredToken = fbPrefs.getString(DEBUG_SECRET_KEY, null)?.trim()?.takeIf { it.isNotBlank() }
 
-        val defaultMode = if (BuildConfig.DEBUG) "DEBUG" else "RECAPTCHA"
-        val providerMode = customPrefs.getString(PROVIDER_MODE_PREF, defaultMode)
+        // In debug mode or whenever a runner intent token is present, prioritize it
+        val effectiveDebugToken = if (intentToken != null) {
+            intentToken
+        } else {
+            customToken ?: runnerToken ?: fbStoredToken ?: run {
+                val generated = UUID.randomUUID().toString()
+                customPrefs.edit().putString(RUNNER_TOKEN_PREF, generated).commit()
+                generated
+            }
+        }
 
-        if (intentToken == null && customToken == null && providerMode == "RECAPTCHA" && !BuildConfig.DEBUG) {
+        val providerMode = customPrefs.getString(PROVIDER_MODE_PREF, "DEBUG")
+
+        if (providerMode == "RECAPTCHA" && !BuildConfig.DEBUG && customToken == null) {
             val resId = appCtx.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
@@ -230,16 +237,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 } catch (e: Exception) {
                     Log.w(TAG, "reCAPTCHA App Check failed, falling back to Debug provider", e)
                 }
-            }
-        }
-
-        val effectiveDebugToken = if (intentToken != null) {
-            intentToken
-        } else {
-            customToken ?: runnerToken ?: fbStoredToken ?: run {
-                val generated = UUID.randomUUID().toString()
-                customPrefs.edit().putString(RUNNER_TOKEN_PREF, generated).commit()
-                generated
             }
         }
 

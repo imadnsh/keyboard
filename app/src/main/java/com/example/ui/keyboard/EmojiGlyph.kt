@@ -21,8 +21,8 @@ import com.example.data.IosEmojiFontManager
 import com.example.ui.theme.EmojiVisualStyle
 
 /**
- * Renders emojis and multi-emoji sticker combos using either the user-imported custom
- * emoji .ttf font when active, or native system glyphs instantly,
+ * Renders emojis and multi-emoji sticker combos using either the downloaded Apple iOS
+ * emoji font (Emoji_under_25MB.ttf) when active, or native system glyphs instantly,
  * with includeFontPadding = false and unconstrained vertical bounds so the bottom edge
  * is never clipped.
  */

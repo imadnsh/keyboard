@@ -201,9 +201,9 @@ object KeyboardLayouts {
         KeySpec("ر", "ر", null, listOf("{")),
         KeySpec("ى", "ى", "ئ", listOf("ئ", "آ")),
         KeySpec("ة", "ة", null, listOf("'")),
-        KeySpec("و", "و", null, listOf("،", ",")),
+        KeySpec("و", "و", null, listOf(",")),
         KeySpec("ز", "ز", null, listOf(".")),
-        KeySpec("ظ", "ظ", null, listOf("؟", "?")),
+        KeySpec("ظ", "ظ", null, listOf("؟")),
         KeySpec("د", "د", null, listOf(">", "<")),
         KeySpec("BACK", "", weight = 1.18f, type = KeyType.BACKSPACE)
     )
@@ -245,25 +245,9 @@ object KeyboardLayouts {
             KeySpec("'", "'"),
             KeySpec("\"", "\""),
             KeySpec(":", ":"),
-            KeySpec(";", ";", altChars = listOf("؛")),
-            KeySpec(",", ",", altChars = listOf("،")),
-            KeySpec("?", "?", altChars = listOf("؟")),
-            KeySpec("BACK", "", weight = 1.4f, type = KeyType.BACKSPACE)
-        )
-    )
-
-    private val arabicSymbolsPage1 = listOf(
-        listOf("+", "×", "÷", "=", "/", "_", "<", ">", "[", "]").map { KeySpec(it, it) },
-        listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")").map { KeySpec(it, it) },
-        listOf(
-            KeySpec("1/2", "", weight = 1.4f, type = KeyType.SYMBOLS),
-            KeySpec("-", "-"),
-            KeySpec("'", "'"),
-            KeySpec("\"", "\""),
-            KeySpec(":", ":"),
-            KeySpec("؛", "؛", altChars = listOf(";")),
-            KeySpec("،", "،", altChars = listOf(",")),
-            KeySpec("؟", "؟", altChars = listOf("?")),
+            KeySpec(";", ";"),
+            KeySpec(",", ","),
+            KeySpec("?", "?"),
             KeySpec("BACK", "", weight = 1.4f, type = KeyType.BACKSPACE)
         )
     )
@@ -283,12 +267,6 @@ object KeyboardLayouts {
             KeySpec("BACK", "", weight = 1.4f, type = KeyType.BACKSPACE)
         )
     )
-
-    fun symbolsPage(page: Int, language: KeyboardLanguage): List<List<KeySpec>> = when {
-        page == 2 -> symbolsPage2
-        language == KeyboardLanguage.ARABIC -> arabicSymbolsPage1
-        else -> symbolsPage1
-    }
 
     fun alphaRows(
         language: KeyboardLanguage,
@@ -325,7 +303,7 @@ object KeyboardLayouts {
             }
             val spaceLabel = if (language == KeyboardLanguage.ARABIC) "مسافة" else "space"
             val quickSymbols = if (language == KeyboardLanguage.ARABIC) {
-                listOf(".", "،", "؟", "!", "؛", "\u064B", "\u064E", "\u064F", "\u0650", "\u0651", "\u0652")
+                listOf(".", "،", "؟", "!", "\u064B", "\u064E", "\u064F", "\u0650", "\u0651", "\u0652")
             } else {
                 customSymbols.toList().map { it.toString() }.ifEmpty { listOf(".", ",", "?", "!") }
             }
@@ -358,21 +336,20 @@ object KeyboardLayouts {
             }
         }
         val quickSymbols = if (language == KeyboardLanguage.ARABIC) {
-            listOf("؟", "!", ":", "؛", "،", "-", "/", "@")
+            listOf("؟", "!", ":", ";", "-", "/", "@")
         } else {
             customSymbols.toList().map { it.toString() }.ifEmpty { listOf(".", ",", "?", "!") }
         }
-        val commaChar = if (language == KeyboardLanguage.ARABIC) "،" else ","
-        val commaAlt = if (language == KeyboardLanguage.ARABIC) listOf(",") else emptyList()
+        val commaChar = if (language == KeyboardLanguage.ARABIC && !isSymbols) "،" else ","
         val periodChar = "."
-        val periodAlt = if (language == KeyboardLanguage.ARABIC) "؟" else null
+        val periodAlt = if (language == KeyboardLanguage.ARABIC && !isSymbols) "؟" else null
         val spaceLabel = language.displayName
         return buildList {
             add(KeySpec(if (isSymbols) "ABC" else "!#1", "", weight = 1.3f, type = KeyType.SYMBOLS))
             if (showLanguageSwitch) {
                 add(KeySpec("GLOBE", "", weight = 1.0f, type = KeyType.LANGUAGE))
             }
-            add(KeySpec(commaChar, commaChar, altChars = commaAlt, weight = 0.9f, type = KeyType.COMMA))
+            add(KeySpec(commaChar, commaChar, weight = 0.9f, type = KeyType.COMMA))
             add(KeySpec(spaceLabel, " ", weight = if (showLanguageSwitch) 3.8f else 4.8f, type = KeyType.SPACE))
             add(KeySpec(periodChar, periodChar, altLabel = periodAlt, altChars = quickSymbols, weight = 0.9f, type = KeyType.PERIOD))
             add(KeySpec("ENTER", "\n", weight = 1.45f, type = KeyType.ENTER))
