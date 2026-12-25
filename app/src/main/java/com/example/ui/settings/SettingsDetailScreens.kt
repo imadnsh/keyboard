@@ -1143,59 +1143,113 @@ private fun AiVerificationBridgeCard(
                 }
 
                 // Active Token Display + Copy button
+                val activeTokenError = tokenText?.let { com.example.firebase.validateDebugToken(it) }
+                val inputTokenError = com.example.firebase.validateDebugToken(tokenInput)
+                val suggestedFix = com.example.firebase.suggestFixedDebugToken(tokenInput)
+                    ?: tokenText?.let { com.example.firebase.suggestFixedDebugToken(it) }
+
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                    border = BorderStroke(
+                        1.dp,
+                        if (activeTokenError != null) MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("التوكن النشط:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            androidx.compose.foundation.text.selection.SelectionContainer {
-                                Text(
-                                    text = tokenText ?: "غير متوفر بعد (أعد الفتح بعد فك القفل)",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "التوكن النشط:",
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (tokenText != null) {
+                                IconButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("App Check Debug Token", tokenText))
+                                        Toast.makeText(context, "تم نسخ التوكن", Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy token", modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
-                        if (tokenText != null) {
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("App Check Debug Token", tokenText))
-                                    Toast.makeText(context, "تم نسخ التوكن", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy token", modifier = Modifier.size(18.dp))
-                            }
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            Text(
+                                text = tokenText ?: "غير متوفر بعد (أعد الفتح بعد فك القفل)",
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                                color = if (activeTokenError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
 
-                // Paste custom token input
+                // Paste custom token input (Monospace so 1 vs l and 0 vs O are unmistakable)
                 OutlinedTextField(
                     value = tokenInput,
                     onValueChange = { tokenInput = it },
                     label = { Text("لصق Debug Token مخصص", fontSize = 12.sp) },
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.5.sp
+                    ),
+                    isError = inputTokenError != null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val displayError = inputTokenError ?: activeTokenError
+                if (displayError != null) {
+                    Text(
+                        text = "⚠️ $displayError",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (suggestedFix != null) {
+                    OutlinedButton(
+                        onClick = {
+                            tokenInput = suggestedFix
+                            onApplyToken(suggestedFix)
+                            Toast.makeText(context, "تم تصحيح وتطبيق التوكن — جرّب الاختبار الآن", Toast.LENGTH_SHORT).show()
+                        },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "تصحيح تلقائي إلى: ${suggestedFix.take(24)}…",
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        enabled = tokenInput.isNotBlank(),
+                        enabled = tokenInput.isNotBlank() && inputTokenError == null,
                         onClick = {
                             onApplyToken(tokenInput)
                             Toast.makeText(context, "تم حفظ وتطبيق التوكن", Toast.LENGTH_SHORT).show()
@@ -1242,11 +1296,23 @@ private fun AiVerificationBridgeCard(
                         fontSize = 12.sp,
                         color = Color(0xFF16A34A)
                     )
-                    is com.example.viewmodel.AiTestUiState.Error -> Text(
-                        text = "❌ ${aiTestState.message}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    is com.example.viewmodel.AiTestUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "❌ ${aiTestState.message}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        if (aiTestState.message.contains("App Check", ignoreCase = true) ||
+                            aiTestState.message.contains("invalid", ignoreCase = true)
+                        ) {
+                            Text(
+                                text = "تأكد إن التوكن بدون أخطاء كتابة (l ≠ 1 و O ≠ 0) وإنه مضاف بنفس الحروف في Firebase Console ← App Check ← Manage debug tokens، وبعدين أعد تشغيل التطبيق.",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     else -> Unit
                 }
             }

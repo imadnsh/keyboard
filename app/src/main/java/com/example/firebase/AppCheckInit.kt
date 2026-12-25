@@ -16,12 +16,49 @@ private const val TAG = "AppCheckInit"
 
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
+private const val TOKEN_STORE_PREFIX = "com.google.firebase.appcheck.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val BRIDGE_PREFS_NAME = "smartkey_appcheck_bridge"
 private const val CUSTOM_TOKEN_PREF = "smartkey_custom_appcheck_token"
 private const val RUNNER_TOKEN_PREF = "smartkey_runner_appcheck_token"
 private const val PROVIDER_MODE_PREF = "smartkey_provider_mode"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+
+private val DEBUG_TOKEN_UUID_REGEX = Regex(
+    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+fun validateDebugToken(raw: String): String? {
+    val cleaned = raw.trim()
+    if (cleaned.isEmpty()) return null
+    val invalidChars = cleaned.filterNot { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == '-' }.toSet()
+    if (invalidChars.isNotEmpty()) {
+        val hint = if (invalidChars.any { it == 'l' || it == 'I' || it == 'i' }) {
+            " (غالباً كتبت حرف l بدل الرقم 1)"
+        } else if (invalidChars.any { it == 'O' || it == 'o' }) {
+            " (غالباً كتبت حرف O بدل الرقم 0)"
+        } else {
+            ""
+        }
+        return "حرف غير صالح في التوكن: ${invalidChars.joinToString(", ")}$hint — التوكن يقبل فقط الأرقام 0-9 والحروف a-f والشرطات (-)."
+    }
+    if (!DEBUG_TOKEN_UUID_REGEX.matches(cleaned)) {
+        return "صيغة التوكن غير مكتملة — يجب أن تكون بصيغة UUID (مثل 8-4-4-4-12)."
+    }
+    return null
+}
+
+fun suggestFixedDebugToken(raw: String): String? {
+    val trimmed = raw.trim().replace(" ", "")
+    if (trimmed.isEmpty()) return null
+    val fixed = trimmed
+        .replace('l', '1')
+        .replace('I', '1')
+        .replace('i', '1')
+        .replace('O', '0')
+        .replace('o', '0')
+    return if (fixed != trimmed && DEBUG_TOKEN_UUID_REGEX.matches(fixed)) fixed else null
+}
 
 @Volatile
 private var appCheckConfigured = false
@@ -127,6 +164,9 @@ fun applyCustomDebugToken(context: Context, token: String) {
         val persistenceKey = FirebaseApp.getInstance().persistenceKey
         val prefs = appCtx.getSharedPreferences("$DEBUG_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
         prefs.edit().putString(DEBUG_SECRET_KEY, cleaned).commit()
+        // Clear any previously cached/rejected App Check token so the new secret is used immediately
+        appCtx.getSharedPreferences("$TOKEN_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
+            .edit().clear().commit()
 
         // Always install DebugAppCheckProviderFactory for debug tokens (works in both Debug and Release APKs)
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -160,6 +200,8 @@ fun resetAppCheckBridge(context: Context) {
                 remove(DEBUG_SECRET_KEY)
             }
         }.commit()
+        appCtx.getSharedPreferences("$TOKEN_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
+            .edit().clear().commit()
 
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
             DebugAppCheckProviderFactory.getInstance()

@@ -1076,16 +1076,20 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         _appCheckStatus.value = com.example.firebase.getAppCheckBridgeStatus(getApplication())
     }
 
+    private var needsAppCheckRefresh = false
+
     fun applyCustomAppCheckToken(token: String) {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) return
         com.example.firebase.applyCustomDebugToken(getApplication(), trimmed)
+        needsAppCheckRefresh = true
         refreshAppCheckStatus()
         _aiTestState.value = AiTestUiState.Idle
     }
 
     fun resetAppCheckToken() {
         com.example.firebase.resetAppCheckBridge(getApplication())
+        needsAppCheckRefresh = true
         refreshAppCheckStatus()
         _aiTestState.value = AiTestUiState.Idle
     }
@@ -1096,6 +1100,20 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             _aiTestState.value = AiTestUiState.Testing
             com.example.firebase.ensureAppCheckConfigured(getApplication())
             refreshAppCheckStatus()
+            if (needsAppCheckRefresh) {
+                needsAppCheckRefresh = false
+                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                    runCatching {
+                        com.google.firebase.appcheck.FirebaseAppCheck.getInstance()
+                            .getAppCheckToken(true)
+                            .addOnCompleteListener {
+                                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                            }
+                    }.onFailure {
+                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                    }
+                }
+            }
             val result = aiAssistant.testAiConnection()
             _aiTestState.value = result.fold(
                 onSuccess = { AiTestUiState.Success(it) },
